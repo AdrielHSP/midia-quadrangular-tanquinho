@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPerfil(null);
       return;
     }
-    const { data } = await supabase.from("perfis").select("*").eq("id", s.user.id).maybeSingle();
+    const { data } = await supabase.from("perfis").select("*").eq("user_id", s.user.id).maybeSingle();
     setPerfil((data as Perfil) ?? null);
   }, []);
 

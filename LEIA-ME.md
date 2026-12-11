@@ -18,9 +18,13 @@ App web instalável (PWA) da equipe de mídia. Next.js + Supabase, hospedado na 
    (No painel em português: Autenticação > Entrar / Provedores > E-mail > "Confirmar e-mail" desligado.)
 5. **Project Settings > API** (ou **Data API**): copie a **Project URL** e a chave **anon public**.
 
+#### Atualizar o banco depois de uma versão nova
+Quando o app mudar o banco, rode o `supabase/schema.sql` inteiro de novo no SQL Editor. Ele atualiza sem apagar nada.
+
 #### Como funciona o acesso
-- Só entra no app quem tem o e-mail na lista de liberados. Você (admin) libera pelo app em Perfil > Gerenciar membros.
-- A pessoa abre o app, toca em **Primeiro acesso**, digita o e-mail liberado e cria a própria senha.
+- Você (admin) cadastra nome e e-mail em Perfil > Gerenciar membros. A pessoa já aparece na escala na hora, mesmo antes de entrar no app.
+- Só entra no app quem foi cadastrado (ou liberado) pelo admin.
+- A pessoa abre o app, toca em **Primeiro acesso**, digita o mesmo e-mail e cria a própria senha. As escalas dela já aparecem.
 - Quem criar acesso com e-mail não liberado fica em "Aguardando liberação" até você liberar.
 - **Seu primeiro acesso:** depois do passo 3, abra o app, toque em **Primeiro acesso** com o seu e-mail e crie sua senha. Você já entra como admin.
 

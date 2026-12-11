@@ -6,13 +6,23 @@
 
 -- ---------- Perfis e acesso ----------
 create table if not exists public.perfis (
-  id uuid primary key references auth.users(id) on delete cascade,
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references auth.users(id) on delete set null,  -- vazio até a pessoa fazer o 1º acesso
   nome text not null default '',
   email text not null,
   papel text not null default 'membro' check (papel in ('admin','membro')),
   ativo boolean not null default false,
   criado_em timestamptz not null default now()
 );
+
+-- Atualização de quem rodou a versão antiga (perfil = conta): separa o membro da conta,
+-- pra o admin poder cadastrar e escalar a pessoa antes do primeiro acesso.
+alter table public.perfis add column if not exists user_id uuid unique references auth.users(id) on delete set null;
+update public.perfis pf set user_id = pf.id
+  where pf.user_id is null and exists (select 1 from auth.users u where u.id = pf.id);
+alter table public.perfis drop constraint if exists perfis_id_fkey;
+alter table public.perfis alter column id set default gen_random_uuid();
+create unique index if not exists perfis_email_unico on public.perfis (lower(email));
 
 -- Lista de e-mails liberados. Quem não está aqui fica "aguardando liberação".
 create table if not exists public.emails_permitidos (
@@ -21,26 +31,34 @@ create table if not exists public.emails_permitidos (
   criado_em timestamptz not null default now()
 );
 
+create or replace function public.meu_perfil_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select id from perfis where user_id = auth.uid();
+$$;
+
 create or replace function public.is_ativo() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists(select 1 from perfis where id = auth.uid() and ativo);
+  select exists(select 1 from perfis where user_id = auth.uid() and ativo);
 $$;
 
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists(select 1 from perfis where id = auth.uid() and ativo and papel = 'admin');
+  select exists(select 1 from perfis where user_id = auth.uid() and ativo and papel = 'admin');
 $$;
 
--- Cria o perfil quando alguém entra pela primeira vez
+-- No primeiro acesso: liga a conta ao membro já cadastrado pelo admin (mesmo e-mail)
+-- ou cria um perfil novo (ativo só se o e-mail estiver liberado).
 create or replace function public.novo_usuario() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare p emails_permitidos%rowtype;
 begin
+  update perfis set user_id = new.id where lower(email) = lower(new.email) and user_id is null;
+  if found then return new; end if;
   select * into p from emails_permitidos where lower(email) = lower(new.email);
-  insert into perfis (id, email, nome, papel, ativo)
+  insert into perfis (user_id, email, nome, papel, ativo)
   values (new.id, lower(new.email), split_part(new.email, '@', 1),
           coalesce(p.papel, 'membro'), p.email is not null)
-  on conflict (id) do nothing;
+  on conflict do nothing;
   return new;
 end $$;
 
@@ -64,7 +82,9 @@ create trigger on_email_permitido after insert or update on public.emails_permit
 create or replace function public.proteger_perfil() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not is_admin() and (new.papel <> old.papel or new.ativo <> old.ativo or new.email <> old.email) then
+  -- auth.uid() vazio = sistema (1º acesso, SQL Editor): liberado
+  if auth.uid() is not null and not is_admin() and (new.papel <> old.papel or new.ativo <> old.ativo
+      or new.email <> old.email or new.user_id is distinct from old.user_id) then
     raise exception 'Somente o admin pode alterar papel ou acesso';
   end if;
   return new;
@@ -239,8 +259,9 @@ do $$ declare r record; begin
 end $$;
 
 -- perfis
-create policy perfis_ver on public.perfis for select using (id = auth.uid() or is_ativo());
-create policy perfis_editar on public.perfis for update using (id = auth.uid() or is_admin());
+create policy perfis_ver on public.perfis for select using (user_id = auth.uid() or is_ativo());
+create policy perfis_editar on public.perfis for update using (user_id = auth.uid() or is_admin());
+create policy perfis_inserir on public.perfis for insert with check (is_admin());
 create policy perfis_apagar on public.perfis for delete using (is_admin());
 -- emails liberados
 create policy emails_admin on public.emails_permitidos for all using (is_admin()) with check (is_admin());
@@ -257,23 +278,23 @@ create policy avisos_admin on public.avisos for all using (is_admin()) with chec
 create policy escalas_ver on public.escalas for select using (is_ativo());
 create policy escalas_admin on public.escalas for all using (is_admin()) with check (is_admin());
 create policy escalas_confirmar on public.escalas for update
-  using (perfil_id = auth.uid()) with check (perfil_id = auth.uid());
+  using (perfil_id = meu_perfil_id()) with check (perfil_id = meu_perfil_id());
 -- trabalhos: admin cria, responsável marca como feito
 create policy trabalhos_ver on public.trabalhos for select using (is_ativo());
 create policy trabalhos_admin on public.trabalhos for all using (is_admin()) with check (is_admin());
 create policy trabalhos_responsavel on public.trabalhos for update
-  using (responsavel_id = auth.uid()) with check (responsavel_id = auth.uid());
+  using (responsavel_id = meu_perfil_id()) with check (responsavel_id = meu_perfil_id());
 -- artes e mídias: todo mundo ativo sobe; apaga quem enviou ou o admin
 create policy artes_ver on public.artes for select using (is_ativo());
-create policy artes_subir on public.artes for insert with check (is_ativo() and enviado_por = auth.uid());
-create policy artes_apagar on public.artes for delete using (enviado_por = auth.uid() or is_admin());
-create policy artes_editar on public.artes for update using (enviado_por = auth.uid() or is_admin());
+create policy artes_subir on public.artes for insert with check (is_ativo() and enviado_por = meu_perfil_id());
+create policy artes_apagar on public.artes for delete using (enviado_por = meu_perfil_id() or is_admin());
+create policy artes_editar on public.artes for update using (enviado_por = meu_perfil_id() or is_admin());
 create policy midias_ver on public.midias for select using (is_ativo());
-create policy midias_subir on public.midias for insert with check (is_ativo() and enviado_por = auth.uid());
-create policy midias_apagar on public.midias for delete using (enviado_por = auth.uid() or is_admin());
+create policy midias_subir on public.midias for insert with check (is_ativo() and enviado_por = meu_perfil_id());
+create policy midias_apagar on public.midias for delete using (enviado_por = meu_perfil_id() or is_admin());
 -- notificações: cada um cuida das suas
 create policy push_proprio on public.push_inscricoes for all
-  using (perfil_id = auth.uid()) with check (perfil_id = auth.uid());
+  using (perfil_id = meu_perfil_id()) with check (perfil_id = meu_perfil_id());
 
 -- =====================================================================
 -- Armazenamento de arquivos (buckets privados)

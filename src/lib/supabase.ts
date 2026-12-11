@@ -12,6 +12,7 @@ export const supabase = createClient(url || "http://localhost", key || "sem-chav
 
 export type Perfil = {
   id: string;
+  user_id: string | null; // vazio = cadastrado pelo admin, ainda não fez o 1º acesso
   nome: string;
   email: string;
   papel: "admin" | "membro";
