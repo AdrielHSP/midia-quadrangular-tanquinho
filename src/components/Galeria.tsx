@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase, type Perfil } from "@/lib/supabase";
-import { buscarEquipe, nomeDe } from "@/lib/dados";
+import { buscarEquipe, nomeDe, type PedidoArte } from "@/lib/dados";
 import { notificar } from "@/lib/push";
 
 type Item = {
@@ -26,6 +26,8 @@ type Config = {
   placeholderTexto: string;
   campoData?: "data_postagem";
   rotuloData?: string;
+  albumId?: string | null; // Mídia: mostra/sobe só nesse álbum ("" = sem álbum)
+  tituloExtra?: React.ReactNode;
 };
 
 const LIMITE_MB = 50;
@@ -61,11 +63,14 @@ export function Galeria(cfg: Config) {
   const [data, setData] = useState("");
   const [enviando, setEnviando] = useState("");
   const [erro, setErro] = useState("");
+  const [pedidos, setPedidos] = useState<PedidoArte[]>([]);
+  const [pedidoId, setPedidoId] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
   const carregar = useCallback(async () => {
     const cols = `id,tipo,arquivo,texto:${cfg.campoTexto},${cfg.campoData ? `data:${cfg.campoData},` : ""}enviado_por,criado_em`;
     let q = supabase.from(cfg.tabela).select(cols);
+    if (cfg.albumId !== undefined) q = cfg.albumId ? q.eq("album_id", cfg.albumId) : q.is("album_id", null);
     q = cfg.campoData ? q.order(cfg.campoData, { ascending: false, nullsFirst: false }) : q;
     const { data: linhas } = await q.order("criado_em", { ascending: false }).limit(120);
     const lista = ((linhas as unknown as Item[]) ?? []).map((i) => ({ ...i, data: i.data ?? null }));
@@ -75,7 +80,11 @@ export function Galeria(cfg: Config) {
     }
     setItens(lista);
     setEquipe(await buscarEquipe());
-  }, [cfg.bucket, cfg.campoData, cfg.campoTexto, cfg.tabela]);
+    if (cfg.tabela === "artes") {
+      const { data: ps } = await supabase.from("pedidos_arte").select("*").in("status", ["pedido", "em_andamento"]).order("data_postagem");
+      setPedidos((ps as PedidoArte[]) ?? []);
+    }
+  }, [cfg.bucket, cfg.campoData, cfg.campoTexto, cfg.tabela, cfg.albumId]);
 
   useEffect(() => {
     if (perfil) carregar();
@@ -117,11 +126,17 @@ export function Galeria(cfg: Config) {
         [cfg.campoTexto]: texto.trim() || (cfg.campoTexto === "titulo" ? "" : null),
         enviado_por: perfil!.id,
       };
-      if (cfg.campoData && data) linha[cfg.campoData] = data;
-      const ins = await supabase.from(cfg.tabela).insert(linha);
+      const pedido = pedidos.find((p) => p.id === pedidoId);
+      if (cfg.campoData && (data || pedido?.data_postagem)) linha[cfg.campoData] = data || pedido?.data_postagem;
+      if (cfg.campoTexto === "titulo" && !texto.trim() && pedido) linha.titulo = pedido.titulo;
+      if (cfg.albumId) linha.album_id = cfg.albumId;
+      const ins = await supabase.from(cfg.tabela).insert(linha).select("id").single();
       if (ins.error) {
         falhas++;
         await supabase.storage.from(cfg.bucket).remove([caminho]);
+      } else if (pedido) {
+        // a arte do pedido chegou: marca como pronta
+        await supabase.from("pedidos_arte").update({ status: "pronta", arte_id: ins.data.id, responsavel_id: pedido.responsavel_id ?? perfil!.id }).eq("id", pedido.id);
       }
     }
     setEnviando("");
@@ -130,6 +145,7 @@ export function Galeria(cfg: Config) {
     if (falhas) setErro(`${falhas} arquivo(s) não subiram. Confere a internet e tenta de novo.`);
     setArquivos([]);
     setTexto("");
+    setPedidoId("");
     setForm(false);
     if (input.current) input.current.value = "";
     carregar();
@@ -148,12 +164,13 @@ export function Galeria(cfg: Config) {
   return (
     <div>
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{cfg.titulo}</h1>
+        <h1 className="min-w-0 truncate text-xl font-bold">{cfg.titulo}</h1>
         <button className="btn !py-2 text-sm" onClick={() => input.current?.click()} disabled={!!enviando}>
           + Adicionar
         </button>
       </div>
       <p className="mt-1 text-sm text-[var(--mut)]">{cfg.descricao}</p>
+      {cfg.tituloExtra}
 
       <input ref={input} type="file" accept="image/*,video/*" multiple className="hidden" onChange={escolher} />
 
@@ -163,6 +180,12 @@ export function Galeria(cfg: Config) {
             {arquivos.length} arquivo(s): {arquivos.filter((f) => f.type.startsWith("image/")).length} foto(s),{" "}
             {arquivos.filter((f) => f.type.startsWith("video/")).length} vídeo(s)
           </div>
+          {cfg.tabela === "artes" && pedidos.length > 0 && (
+            <select className="campo" value={pedidoId} onChange={(e) => setPedidoId(e.target.value)}>
+              <option value="">É de algum pedido de arte? (opcional)</option>
+              {pedidos.map((p) => <option key={p.id} value={p.id}>{p.titulo}</option>)}
+            </select>
+          )}
           <input className="campo" placeholder={cfg.placeholderTexto} value={texto} onChange={(e) => setTexto(e.target.value)} />
           {cfg.campoData && (
             <label className="flex flex-col gap-1 text-sm text-[var(--mut)]">

@@ -234,6 +234,31 @@ create table if not exists public.midias (
 );
 
 
+-- ---------- Pedidos de arte ----------
+create table if not exists public.pedidos_arte (
+  id uuid primary key default gen_random_uuid(),
+  titulo text not null,
+  descricao text,
+  referencia text,                 -- link de referência (opcional)
+  data_postagem date,              -- quando precisa estar postada
+  status text not null default 'pedido' check (status in ('pedido','em_andamento','pronta','postada')),
+  responsavel_id uuid references public.perfis(id) on delete set null,
+  solicitante_id uuid references public.perfis(id) on delete set null,
+  arte_id uuid references public.artes(id) on delete set null,
+  criado_em timestamptz not null default now()
+);
+
+-- ---------- Álbuns da mídia ----------
+create table if not exists public.albuns (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  data date,
+  culto_id uuid references public.cultos(id) on delete set null,
+  criado_por uuid references public.perfis(id) on delete set null,
+  criado_em timestamptz not null default now()
+);
+alter table public.midias add column if not exists album_id uuid references public.albuns(id) on delete set null;
+
 -- ---------- Checklist do culto e pilhas ----------
 create table if not exists public.checklist_itens (
   id uuid primary key default gen_random_uuid(),
@@ -303,6 +328,8 @@ alter table public.push_inscricoes enable row level security;
 alter table public.checklist_itens enable row level security;
 alter table public.checklist_marcas enable row level security;
 alter table public.pilhas_registros enable row level security;
+alter table public.pedidos_arte enable row level security;
+alter table public.albuns enable row level security;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
@@ -353,6 +380,20 @@ create policy checklist_marcas_desmarcar on public.checklist_marcas for delete u
 create policy pilhas_ver on public.pilhas_registros for select using (is_ativo());
 create policy pilhas_registrar on public.pilhas_registros for insert with check (is_ativo() and perfil_id = meu_perfil_id());
 create policy pilhas_apagar on public.pilhas_registros for delete using (perfil_id = meu_perfil_id() or is_admin());
+-- pedidos de arte: qualquer membro pede; admin, quem pediu ou o responsável atualizam
+create policy pedidos_ver on public.pedidos_arte for select using (is_ativo());
+create policy pedidos_criar on public.pedidos_arte for insert with check (is_ativo() and solicitante_id = meu_perfil_id());
+create policy pedidos_editar on public.pedidos_arte for update
+  using (is_admin() or solicitante_id = meu_perfil_id() or responsavel_id = meu_perfil_id());
+create policy pedidos_pegar on public.pedidos_arte for update
+  using (responsavel_id is null and is_ativo()) with check (responsavel_id = meu_perfil_id());
+create policy pedidos_apagar on public.pedidos_arte for delete using (is_admin() or solicitante_id = meu_perfil_id());
+-- álbuns: qualquer membro cria; admin ou quem criou edita/apaga
+create policy albuns_ver on public.albuns for select using (is_ativo());
+create policy albuns_criar on public.albuns for insert with check (is_ativo() and criado_por = meu_perfil_id());
+create policy albuns_editar on public.albuns for update using (is_admin() or criado_por = meu_perfil_id());
+create policy albuns_apagar on public.albuns for delete using (is_admin() or criado_por = meu_perfil_id());
+create policy midias_editar on public.midias for update using (enviado_por = meu_perfil_id() or is_admin());
 -- notificações: cada um cuida das suas
 create policy push_proprio on public.push_inscricoes for all
   using (perfil_id = meu_perfil_id()) with check (perfil_id = meu_perfil_id());

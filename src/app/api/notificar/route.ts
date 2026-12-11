@@ -4,6 +4,7 @@ type Corpo =
   | { tipo: "escala"; escalaIds: string[] }
   | { tipo: "aviso"; id: string }
   | { tipo: "trabalho"; id: string }
+  | { tipo: "pedido"; id: string }
   | { tipo: "arte" | "midia"; quantidade: number }
   | { tipo: "teste" };
 
@@ -56,6 +57,16 @@ export async function POST(req: Request) {
     if (!t?.responsavel_id) return Response.json({ ok: true, enviados: 0 });
     const prazo = t.prazo ? ` Prazo: ${t.prazo.split("-").reverse().slice(0, 2).join("/")}.` : "";
     const res = await enviarPara([t.responsavel_id], { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
+    return Response.json({ ok: true, ...res });
+  }
+
+  // Pedido de arte: só o responsável
+  if (corpo.tipo === "pedido") {
+    const { data: pa } = await sb.from("pedidos_arte").select("titulo,data_postagem,responsavel_id,solicitante_id").eq("id", corpo.id).maybeSingle();
+    if (!pa?.responsavel_id) return Response.json({ ok: true, pessoas: 0, aparelhos: 0, enviados: 0, erros: [] });
+    if (eu.papel !== "admin" && pa.solicitante_id !== eu.id) return Response.json({ ok: false }, { status: 403 });
+    const quando = pa.data_postagem ? ` Postagem: ${pa.data_postagem.split("-").reverse().slice(0, 2).join("/")}.` : "";
+    const res = await enviarPara([pa.responsavel_id], { titulo: "🎨 Pedido de arte pra você", texto: `${pa.titulo}.${quando}`, url: "/pedidos" });
     return Response.json({ ok: true, ...res });
   }
 

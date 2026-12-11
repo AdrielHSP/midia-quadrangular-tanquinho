@@ -99,3 +99,23 @@ export const fmtPrazo = (d: string) => {
   return s;
 };
 
+
+export type StatusPedido = "pedido" | "em_andamento" | "pronta" | "postada";
+export type PedidoArte = {
+  id: string;
+  titulo: string;
+  descricao: string | null;
+  referencia: string | null;
+  data_postagem: string | null;
+  status: StatusPedido;
+  responsavel_id: string | null;
+  solicitante_id: string | null;
+  arte_id: string | null;
+  criado_em: string;
+};
+export const STATUS_PEDIDO: Record<StatusPedido, { rotulo: string; cor: string }> = {
+  pedido: { rotulo: "Pedido", cor: "bg-black/5 text-[var(--mut)] dark:bg-white/10" },
+  em_andamento: { rotulo: "Em andamento", cor: "bg-amber-500/20 text-amber-800 dark:text-amber-200" },
+  pronta: { rotulo: "Pronta", cor: "bg-sky-600/15 text-sky-800 dark:text-sky-200" },
+  postada: { rotulo: "Postada", cor: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300" },
+};

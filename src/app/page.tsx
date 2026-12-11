@@ -8,6 +8,7 @@ import type { Perfil } from "@/lib/supabase";
 import { formatarDia, formatarHora, proximoCulto } from "@/lib/cultos";
 import { buscarCultos, buscarEquipe, buscarPostos, fmtPrazo, garantirCultos, nomeDe, type Trabalho, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
 import { BotoesResposta, CartaoCulto } from "@/components/Escala";
+import { CalendarioPostagens } from "@/components/CalendarioPostagens";
 
 type Aviso = { id: string; titulo: string; texto: string | null; fixado: boolean; criado_em: string };
 
@@ -102,6 +103,8 @@ export default function Inicio() {
         </span>
         <span className="text-[var(--mut)]">→</span>
       </Link>
+
+      {perfil && <CalendarioPostagens meuId={perfil.id} admin={perfil.papel === "admin"} />}
 
       <Cabecalho titulo="Avisos" href="/avisos" admin={perfil?.papel === "admin"} />
       {avisos === null ? null : avisos.length === 0 ? (
