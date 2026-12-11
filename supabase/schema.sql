@@ -275,10 +275,8 @@ select * from (values
   ('Ligar computador e projetor', 'antes', 2),
   ('Conferir slides e letras do louvor', 'antes', 3),
   ('Câmera com bateria e cartão de memória', 'antes', 4),
-  ('Testar as pilhas dos microfones', 'depois', 1),
-  ('Colocar pilhas descarregadas pra carregar', 'depois', 2),
-  ('Descarregar as fotos do cartão', 'depois', 3),
-  ('Desligar e guardar os equipamentos', 'depois', 4)
+  ('Descarregar as fotos do cartão', 'depois', 1),
+  ('Desligar e guardar os equipamentos', 'depois', 2)
 ) v(texto, momento, ordem)
 where not exists (select 1 from public.checklist_itens);
 
