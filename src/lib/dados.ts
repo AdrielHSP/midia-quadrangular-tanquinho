@@ -20,12 +20,19 @@ export const dataISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 export const montarInicio = (data: string, hora: string) => new Date(`${data}T${hora}:00-03:00`).toISOString();
 
 // Admin: garante que os cultos fixos existam do início do mês atual até o fim do mês seguinte.
-export async function garantirCultos() {
+// Se passar um mês (ano, mês 0-11), gera só aquele mês.
+export async function garantirCultos(ano?: number, mes?: number) {
   const hoje = new Date();
-  const de = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-  const ate = new Date(hoje.getFullYear(), hoje.getMonth() + 2, 0);
+  const de = ano !== undefined ? new Date(ano, mes!, 1) : new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  const ate = ano !== undefined ? new Date(ano, mes! + 1, 0) : new Date(hoje.getFullYear(), hoje.getMonth() + 2, 0);
   await supabase.rpc("gerar_cultos", { de: dataISO(de), ate: dataISO(ate) });
 }
+
+// Limites de um mês no horário de Brasília
+export const limitesMes = (ano: number, mes: number) => ({
+  de: new Date(`${ano}-${pad(mes + 1)}-01T00:00:00-03:00`),
+  ate: new Date(new Date(`${mes === 11 ? ano + 1 : ano}-${pad(mes === 11 ? 1 : mes + 2)}-01T00:00:00-03:00`).getTime() - 1),
+});
 
 export async function buscarCultos(de: Date, ate: Date): Promise<Culto[]> {
   const { data } = await supabase

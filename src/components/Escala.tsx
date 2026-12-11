@@ -41,13 +41,14 @@ type Props = {
   admin: boolean;
   definir?: (culto: Culto, posto: Posto, perfilId: string | null) => void;
   apagarCulto?: (culto: Culto) => void;
+  passado?: boolean;
 };
 
-export function CartaoCulto({ culto, postos, equipe, meuId, admin, definir, apagarCulto }: Props) {
+export function CartaoCulto({ culto, postos, equipe, meuId, admin, definir, apagarCulto, passado }: Props) {
   const d = new Date(culto.inicio);
   const destaque = culto.tipo === "santa_ceia" || culto.tipo === "especial";
   return (
-    <li className={`card ${destaque ? "border-l-4 border-[var(--acc)]" : ""}`}>
+    <li className={`card ${destaque ? "border-l-4 border-[var(--acc)]" : ""} ${passado ? "opacity-60" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="font-bold">{formatarDia(d)} · {formatarHora(d)}</div>
