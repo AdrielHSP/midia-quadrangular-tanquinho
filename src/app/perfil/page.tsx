@@ -4,23 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase } from "@/lib/supabase";
+import { Notificacoes } from "@/components/Notificacoes";
 
 export default function PerfilPage() {
   const { perfil, recarregarPerfil, sair } = useAuth();
   const [nome, setNome] = useState("");
   const [salvo, setSalvo] = useState(false);
-  const [instalado, setInstalado] = useState(true);
 
   useEffect(() => {
     if (perfil) setNome(perfil.nome);
   }, [perfil]);
-
-  useEffect(() => {
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setInstalado(standalone);
-  }, []);
 
   if (!perfil) return null;
 
@@ -44,12 +37,7 @@ export default function PerfilPage() {
       </form>
 
       <h2 className="titulo-secao">Notificações</h2>
-      <div className="card text-sm text-[var(--mut)]">
-        O botão de ativar notificações chega na próxima etapa do app.
-        {!instalado && (
-          <> Pra receber no celular, primeiro <Link href="/instalar" className="underline">instale o app na tela inicial</Link>.</>
-        )}
-      </div>
+      <Notificacoes perfilId={perfil.id} />
 
       {perfil.papel === "admin" && (
         <>

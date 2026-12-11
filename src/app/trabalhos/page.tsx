@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase, type Perfil } from "@/lib/supabase";
 import { buscarEquipe, fmtPrazo, nomeDe, type Trabalho } from "@/lib/dados";
+import { notificar } from "@/lib/push";
 
 export default function TrabalhosPage() {
   const { perfil } = useAuth();
@@ -36,11 +37,17 @@ export default function TrabalhosPage() {
       responsavel_id: String(f.get("responsavel") || "") || null,
       prazo: String(f.get("prazo") || "") || null,
     };
-    const { error } =
-      editando === "novo"
-        ? await supabase.from("trabalhos").insert(dados)
-        : await supabase.from("trabalhos").update(dados).eq("id", (editando as Trabalho).id);
-    if (error) return setErro("Não deu pra salvar o trabalho.");
+    if (editando === "novo") {
+      const { data, error } = await supabase.from("trabalhos").insert(dados).select("id").single();
+      if (error) return setErro("Não deu pra salvar o trabalho.");
+      if (dados.responsavel_id) notificar({ tipo: "trabalho", id: data.id });
+    } else {
+      const antes = editando as Trabalho;
+      const { error } = await supabase.from("trabalhos").update(dados).eq("id", antes.id);
+      if (error) return setErro("Não deu pra salvar o trabalho.");
+      // avisa só se mudou o responsável
+      if (dados.responsavel_id && dados.responsavel_id !== antes.responsavel_id) notificar({ tipo: "trabalho", id: antes.id });
+    }
     setEditando(null);
     carregar();
   }

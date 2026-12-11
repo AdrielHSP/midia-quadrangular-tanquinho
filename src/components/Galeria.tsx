@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase, type Perfil } from "@/lib/supabase";
 import { buscarEquipe, nomeDe } from "@/lib/dados";
+import { notificar } from "@/lib/push";
 
 type Item = {
   id: string;
@@ -124,6 +125,8 @@ export function Galeria(cfg: Config) {
       }
     }
     setEnviando("");
+    const ok = arquivos.length - falhas;
+    if (ok > 0) notificar({ tipo: cfg.tabela === "artes" ? "arte" : "midia", quantidade: ok });
     if (falhas) setErro(`${falhas} arquivo(s) não subiram. Confere a internet e tenta de novo.`);
     setArquivos([]);
     setTexto("");

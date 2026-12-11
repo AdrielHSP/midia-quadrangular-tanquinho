@@ -9,6 +9,7 @@ import {
 } from "@/lib/dados";
 import { formatarDia, formatarHora } from "@/lib/cultos";
 import { BotoesResposta, CartaoCulto, Selo } from "@/components/Escala";
+import { notificar } from "@/lib/push";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
@@ -84,9 +85,13 @@ export default function EscalaPage() {
     if (!perfilId) {
       if (atual) ({ error } = await supabase.from("escalas").delete().eq("id", atual.id));
     } else {
-      ({ error } = await supabase
+      let data;
+      ({ data, error } = await supabase
         .from("escalas")
-        .upsert({ culto_id: culto.id, posto_id: posto.id, perfil_id: perfilId, status: "pendente" }, { onConflict: "culto_id,posto_id" }));
+        .upsert({ culto_id: culto.id, posto_id: posto.id, perfil_id: perfilId, status: "pendente" }, { onConflict: "culto_id,posto_id" })
+        .select("id"));
+      // avisa a pessoa (só se é culto que ainda vai acontecer)
+      if (!error && data?.length && new Date(culto.inicio).getTime() > Date.now()) notificar({ tipo: "escala", escalaIds: data.map((d) => d.id) });
     }
     if (error) setErro("Não deu pra salvar a escala.");
     carregar();
@@ -112,7 +117,11 @@ export default function EscalaPage() {
       }
     });
     if (novas.length) {
-      const { error } = await supabase.from("escalas").upsert(novas, { onConflict: "culto_id,posto_id", ignoreDuplicates: true });
+      const { data: criadas, error } = await supabase
+        .from("escalas")
+        .upsert(novas, { onConflict: "culto_id,posto_id", ignoreDuplicates: true })
+        .select("id");
+      if (!error && criadas?.length) notificar({ tipo: "escala", escalaIds: criadas.map((d) => d.id) });
       if (error) setErro("Não deu pra copiar a escala.");
       else setAviso(`${novas.length} posto(s) preenchidos com base em ${MESES[d.getMonth()]}. Só os vazios foram preenchidos.`);
     } else {

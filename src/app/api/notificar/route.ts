@@ -1,0 +1,86 @@
+import { dia, enviarPara, hora, quemChamou, sbAdmin, servidorConfigurado } from "@/lib/servidor";
+
+type Corpo =
+  | { tipo: "escala"; escalaIds: string[] }
+  | { tipo: "aviso"; id: string }
+  | { tipo: "trabalho"; id: string }
+  | { tipo: "arte" | "midia"; quantidade: number }
+  | { tipo: "teste" };
+
+type LinhaEscala = {
+  perfil_id: string | null;
+  cultos: { inicio: string; titulo: string } | null;
+  postos: { nome: string } | null;
+};
+
+export async function POST(req: Request) {
+  if (!servidorConfigurado) return Response.json({ ok: false, motivo: "faltam variáveis na Vercel" }, { status: 503 });
+  const eu = await quemChamou(req);
+  if (!eu) return Response.json({ ok: false }, { status: 401 });
+  const corpo = (await req.json()) as Corpo;
+  const sb = sbAdmin();
+
+  if (corpo.tipo === "teste") {
+    const n = await enviarPara([eu.id], { titulo: "Notificações ativadas ✓", texto: "Você vai receber avisos da escala por aqui.", url: "/perfil" });
+    return Response.json({ ok: true, enviados: n });
+  }
+
+  if (corpo.tipo === "escala") {
+    if (eu.papel !== "admin") return Response.json({ ok: false }, { status: 403 });
+    const ids = (corpo.escalaIds ?? []).slice(0, 500);
+    if (!ids.length) return Response.json({ ok: true, enviados: 0 });
+    const { data } = await sb.from("escalas").select("perfil_id, cultos(inicio,titulo), postos(nome)").in("id", ids);
+    const porPessoa = new Map<string, LinhaEscala[]>();
+    for (const l of (data ?? []) as unknown as LinhaEscala[]) {
+      if (!l.perfil_id || !l.cultos) continue;
+      porPessoa.set(l.perfil_id, [...(porPessoa.get(l.perfil_id) ?? []), l]);
+    }
+    for (const lista of porPessoa.values()) lista.sort((a, b) => a.cultos!.inicio.localeCompare(b.cultos!.inicio));
+    const n = await enviarPara([...porPessoa.keys()], (pid) => {
+      const l = porPessoa.get(pid)!;
+      if (l.length === 1) {
+        const c = l[0].cultos!;
+        return { titulo: `Você foi escalado: ${l[0].postos?.nome}`, texto: `${dia(c.inicio)} às ${hora(c.inicio)} · ${c.titulo}. Confirma no app.`, url: "/escala" };
+      }
+      const primeiros = l.slice(0, 3).map((x) => `${dia(x.cultos!.inicio).split(",")[1]?.trim() ?? ""} ${x.postos?.nome}`).join(", ");
+      return { titulo: `Você foi escalado em ${l.length} cultos`, texto: `${primeiros}${l.length > 3 ? "…" : ""}. Confirma no app.`, url: "/escala" };
+    });
+    return Response.json({ ok: true, enviados: n });
+  }
+
+  // Trabalho da semana: só o responsável
+  if (corpo.tipo === "trabalho") {
+    if (eu.papel !== "admin") return Response.json({ ok: false }, { status: 403 });
+    const { data: t } = await sb.from("trabalhos").select("titulo,prazo,responsavel_id").eq("id", corpo.id).maybeSingle();
+    if (!t?.responsavel_id) return Response.json({ ok: true, enviados: 0 });
+    const prazo = t.prazo ? ` Prazo: ${t.prazo.split("-").reverse().slice(0, 2).join("/")}.` : "";
+    const n = await enviarPara([t.responsavel_id], { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
+    return Response.json({ ok: true, enviados: n });
+  }
+
+  // Avisos e uploads: todo mundo da equipe, menos quem fez
+  const { data: equipe } = await sb.from("perfis").select("id").eq("ativo", true).neq("id", eu.id);
+  const todos = (equipe ?? []).map((p) => p.id as string);
+  const quem = eu.nome || "Alguém";
+
+  if (corpo.tipo === "aviso") {
+    if (eu.papel !== "admin") return Response.json({ ok: false }, { status: 403 });
+    const { data: a } = await sb.from("avisos").select("titulo,texto").eq("id", corpo.id).maybeSingle();
+    if (!a) return Response.json({ ok: false }, { status: 404 });
+    const n = await enviarPara(todos, { titulo: `📢 ${a.titulo}`, texto: (a.texto ?? "").slice(0, 140) || "Novo aviso da mídia.", url: "/avisos" });
+    return Response.json({ ok: true, enviados: n });
+  }
+
+  if (corpo.tipo === "arte" || corpo.tipo === "midia") {
+    const q = Math.max(1, Math.min(99, Number(corpo.quantidade) || 1));
+    const arte = corpo.tipo === "arte";
+    const n = await enviarPara(todos, {
+      titulo: arte ? "🎨 Arte nova" : "📷 Mídia nova",
+      texto: `${quem} subiu ${q} arquivo(s) em ${arte ? "Artes da semana" : "Imagens e vídeos"}.`,
+      url: arte ? "/artes" : "/midia",
+    });
+    return Response.json({ ok: true, enviados: n });
+  }
+
+  return Response.json({ ok: false }, { status: 400 });
+}

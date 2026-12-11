@@ -44,6 +44,15 @@ Passe a senha provisória pra pessoa entrar.
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = chave anon public
 4. Clique em **Deploy**. O endereço sai tipo `midia-qt.vercel.app`.
 
+### 2b. Notificações (variáveis na Vercel)
+Na Vercel: projeto > **Settings > Environment Variables**, adicione (Production):
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`: par de chaves das notificações (gere com `npx web-push generate-vapid-keys`).
+- `SUPABASE_SERVICE_ROLE_KEY`: Supabase > Project Settings > API Keys > chave **service_role** (ou **secret**). Nunca use essa chave no app, só aqui.
+- `CRON_SECRET`: qualquer senha longa. A Vercel usa pra chamar o lembrete diário.
+Depois, **Deployments > ⋯ > Redeploy**.
+
+O lembrete diário roda às 12h (horário de Brasília) pelo `vercel.json`: avisa quem está escalado nos cultos do dia seguinte e quem tem trabalho com prazo no dia seguinte.
+
 ### 3. Primeiro acesso
 1. Abra o endereço no celular, entre com o seu e-mail e o código.
 2. Instale na tela inicial (o próprio app tem a tela "Como instalar no celular").
@@ -59,7 +68,7 @@ npm run dev
 ## Etapas
 - [x] 1. Base: login com e-mail e senha, membros, instalação no celular, telas base, banco completo
 - [x] 2. Escala e agenda (montar escala, confirmar presença, eventos extras)
-- [ ] 3. Notificações (escalado, lembrete na véspera, avisos)
+- [x] 3. Notificações (escalado, lembrete na véspera, avisos, trabalhos, artes)
 - [x] 4. Avisos e trabalhos semanais (cadastro pelo admin)
 - [x] 5. Artes da semana e galeria de imagens e vídeos (upload liberado pra toda a equipe)
 - [ ] 6. Teste com a equipe

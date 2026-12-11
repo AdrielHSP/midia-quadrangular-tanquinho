@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase, type Perfil } from "@/lib/supabase";
 import { buscarEquipe, nomeDe } from "@/lib/dados";
+import { notificar } from "@/lib/push";
 
 type Aviso = { id: string; titulo: string; texto: string | null; fixado: boolean; autor_id: string | null; criado_em: string };
 
@@ -34,11 +35,14 @@ export default function AvisosPage() {
     setErro("");
     const f = new FormData(ev.currentTarget);
     const dados = { titulo: String(f.get("titulo")).trim(), texto: String(f.get("texto") || "").trim() || null, fixado: f.get("fixado") === "on" };
-    const { error } =
-      editando === "novo"
-        ? await supabase.from("avisos").insert({ ...dados, autor_id: perfil!.id })
-        : await supabase.from("avisos").update(dados).eq("id", (editando as Aviso).id);
-    if (error) return setErro("Não deu pra salvar o aviso.");
+    if (editando === "novo") {
+      const { data, error } = await supabase.from("avisos").insert({ ...dados, autor_id: perfil!.id }).select("id").single();
+      if (error) return setErro("Não deu pra salvar o aviso.");
+      notificar({ tipo: "aviso", id: data.id });
+    } else {
+      const { error } = await supabase.from("avisos").update(dados).eq("id", (editando as Aviso).id);
+      if (error) return setErro("Não deu pra salvar o aviso.");
+    }
     setEditando(null);
     carregar();
   }
