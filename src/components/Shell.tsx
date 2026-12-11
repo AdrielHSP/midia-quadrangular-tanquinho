@@ -37,6 +37,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+    // pede pro navegador não apagar os dados do app (mantém o login salvo)
+    navigator.storage?.persist?.().catch(() => {});
   }, []);
 
   if (!supabaseConfigurado) {

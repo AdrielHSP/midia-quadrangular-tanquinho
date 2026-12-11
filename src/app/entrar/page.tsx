@@ -97,18 +97,18 @@ export default function Entrar() {
         {aba("primeiro", "Primeiro acesso")}
       </div>
 
-      <form onSubmit={enviar} className="flex w-full max-w-sm flex-col gap-3">
+      <form onSubmit={enviar} method="post" action="#" className="flex w-full max-w-sm flex-col gap-3">
         {modo === "primeiro" && (
           <p className="text-sm text-[var(--mut)]">Use o e-mail que o admin liberou e crie sua senha.</p>
         )}
-        <input type="email" inputMode="email" autoComplete="email" required aria-label="E-mail"
+        <input type="email" name="email" id="email" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" required aria-label="E-mail"
           className="campo" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <input type="password" required aria-label="Senha"
+        <input type="password" name="password" id="password" required aria-label="Senha"
           autoComplete={modo === "primeiro" ? "new-password" : "current-password"}
           className="campo" placeholder={modo === "primeiro" ? "Crie uma senha (mín. 6)" : "Senha"}
           value={senha} onChange={(e) => setSenha(e.target.value)} />
         {modo === "primeiro" && (
-          <input type="password" required aria-label="Repita a senha" autoComplete="new-password"
+          <input type="password" name="password2" required aria-label="Repita a senha" autoComplete="new-password"
             className="campo" placeholder="Repita a senha" value={senha2} onChange={(e) => setSenha2(e.target.value)} />
         )}
         <button className="btn mt-2" disabled={enviando}>

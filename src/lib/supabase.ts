@@ -7,6 +7,7 @@ export const supabaseConfigurado = Boolean(url && key);
 
 // Cliente único no navegador. A segurança fica no banco (RLS), então a chave pública é segura aqui.
 export const supabase = createClient(url || "http://localhost", key || "sem-chave", {
+  // Sessão fica salva no aparelho e se renova sozinha: a pessoa só digita a senha de novo se tocar em Sair.
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
 });
 
