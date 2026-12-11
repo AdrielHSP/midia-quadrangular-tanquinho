@@ -72,11 +72,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <>
       <header className="sticky top-0 z-10 bg-[var(--pri)] text-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
-          <Simbolo className="h-9 w-9 text-[#E5E2DD]" />
-          <div className="flex-1 leading-tight">
-            <div className="text-lg font-bold">Mídia</div>
-            <div className="text-xs opacity-80">Quadrangular Tanquinho</div>
-          </div>
+          <Link href="/" aria-label="Voltar pro Início" className="flex flex-1 items-center gap-3 active:opacity-70">
+            <Simbolo className="h-9 w-9 text-[#E5E2DD]" />
+            <div className="leading-tight">
+              <div className="text-lg font-bold">Mídia</div>
+              <div className="text-xs opacity-80">Quadrangular Tanquinho</div>
+            </div>
+          </Link>
           <Link href="/perfil" aria-label="Perfil" className="rounded-full p-2 hover:bg-white/10">
             <IcPerfil className="h-6 w-6" />
           </Link>
