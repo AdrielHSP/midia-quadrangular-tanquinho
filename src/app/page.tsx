@@ -75,7 +75,10 @@ export default function Inicio() {
       <h2 className="titulo-secao">Próximo culto</h2>
       {culto && perfil ? (
         <>
-          <ul><CartaoCulto culto={culto} postos={postos} equipe={equipe} meuId={perfil.id} admin={false} /></ul>
+          <Link href="/escala" aria-label="Abrir a escala do mês" className="block active:opacity-80">
+            <ul><CartaoCulto culto={culto} postos={postos} equipe={equipe} meuId={perfil.id} admin={false} /></ul>
+            <div className="mt-1 text-right text-sm font-medium text-[var(--acc-txt)]">Ver escala do mês →</div>
+          </Link>
           {culto.escalas.filter((e) => e.perfil_id === perfil.id).map((e) => (
             <div key={e.id} className="card mt-2">
               <div className="text-sm">Você está escalado em <b>{postos.find((p) => p.id === e.posto_id)?.nome}</b>.</div>
