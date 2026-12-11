@@ -23,8 +23,8 @@ export function proximoCulto(agora = new Date()): CultoFixo {
   return cultosEntre(limite, 15).find((c) => c.data > limite)!;
 }
 
-const fmtDia = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
-const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const fmtDia = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 export const formatarDia = (d: Date) => {
   const s = fmtDia.format(d);

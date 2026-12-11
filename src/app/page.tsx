@@ -3,19 +3,45 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase } from "@/lib/supabase";
-import { formatarDia, formatarHora, proximoCulto, type CultoFixo } from "@/lib/cultos";
+import Link from "next/link";
+import type { Perfil } from "@/lib/supabase";
+import { formatarDia, formatarHora, proximoCulto } from "@/lib/cultos";
+import { buscarCultos, buscarEquipe, buscarPostos, garantirCultos, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
+import { BotoesResposta, CartaoCulto } from "@/components/Escala";
 
 type Aviso = { id: string; titulo: string; texto: string | null; fixado: boolean; criado_em: string };
 type Trabalho = { id: string; titulo: string; prazo: string | null; status: string; responsavel_id: string | null };
 
 export default function Inicio() {
   const { perfil } = useAuth();
-  const [culto, setCulto] = useState<CultoFixo | null>(null);
+  const [culto, setCulto] = useState<Culto | null>(null);
+  const [fixo, setFixo] = useState<ReturnType<typeof proximoCulto> | null>(null);
+  const [postos, setPostos] = useState<Posto[]>([]);
+  const [equipe, setEquipe] = useState<Perfil[]>([]);
+
+  async function carregarCulto(admin: boolean) {
+    if (admin) await garantirCultos();
+    const de = new Date(Date.now() - 2 * 3600 * 1000);
+    const [c, p, eq] = await Promise.all([buscarCultos(de, new Date(Date.now() + 15 * 86400 * 1000)), buscarPostos(), buscarEquipe()]);
+    setCulto(c[0] ?? null);
+    setPostos(p);
+    setEquipe(eq);
+  }
+
+  async function responder(e: Escala, status: StatusEscala) {
+    await supabase.from("escalas").update({ status }).eq("id", e.id);
+    carregarCulto(false);
+  }
   const [avisos, setAvisos] = useState<Aviso[] | null>(null);
   const [trabalhos, setTrabalhos] = useState<Trabalho[] | null>(null);
 
   useEffect(() => {
-    setCulto(proximoCulto());
+    if (perfil) carregarCulto(perfil.papel === "admin");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perfil?.id]);
+
+  useEffect(() => {
+    setFixo(proximoCulto());
     supabase.from("avisos").select("*").order("fixado", { ascending: false }).order("criado_em", { ascending: false }).limit(5)
       .then(({ data }) => setAvisos((data as Aviso[]) ?? []));
     supabase.from("trabalhos").select("id,titulo,prazo,status,responsavel_id").eq("status", "a_fazer").order("prazo").limit(5)
@@ -28,16 +54,33 @@ export default function Inicio() {
     <div>
       <p className="text-lg">Olá{primeiroNome ? `, ${primeiroNome}` : ""}!</p>
 
+      {perfil && perfil.nome === perfil.email.split("@")[0] && (
+        <Link href="/perfil" className="card mt-3 block border-l-4 border-[var(--acc)] text-sm">
+          Coloca seu nome no perfil pra ele aparecer certinho na escala →
+        </Link>
+      )}
+
       <h2 className="titulo-secao">Próximo culto</h2>
-      <div className="card">
-        {culto && (
-          <>
-            <div className="text-xl font-bold">{formatarDia(culto.data)} · {formatarHora(culto.data)}</div>
-            <div className="mt-1 text-sm text-[var(--mut)]">{culto.titulo}</div>
-            <div className="mt-3 text-sm text-[var(--mut)]">A escala aparece aqui na próxima etapa.</div>
-          </>
-        )}
-      </div>
+      {culto && perfil ? (
+        <>
+          <ul><CartaoCulto culto={culto} postos={postos} equipe={equipe} meuId={perfil.id} admin={false} /></ul>
+          {culto.escalas.filter((e) => e.perfil_id === perfil.id).map((e) => (
+            <div key={e.id} className="card mt-2">
+              <div className="text-sm">Você está escalado em <b>{postos.find((p) => p.id === e.posto_id)?.nome}</b>.</div>
+              <BotoesResposta escala={e} responder={responder} />
+            </div>
+          ))}
+        </>
+      ) : (
+        <div className="card">
+          {fixo && (
+            <>
+              <div className="text-xl font-bold">{formatarDia(fixo.data)} · {formatarHora(fixo.data)}</div>
+              <div className="mt-1 text-sm text-[var(--mut)]">{fixo.titulo}</div>
+            </>
+          )}
+        </div>
+      )}
 
       <h2 className="titulo-secao">Avisos</h2>
       {avisos === null ? null : avisos.length === 0 ? (
