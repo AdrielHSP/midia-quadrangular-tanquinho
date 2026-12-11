@@ -6,24 +6,31 @@ App web instalável (PWA) da equipe de mídia. Next.js + Supabase, hospedado na 
 
 ### 1. Supabase (banco, login e arquivos)
 1. Crie uma conta grátis em https://supabase.com e clique em **New project**.
-   Nome: `midia-qt`. Região: **South America (São Paulo)**. Guarde a senha do banco.
+   Nome: `Mídia QT`. Região: **South America (São Paulo)**. Guarde a senha do banco.
 2. No projeto, abra **SQL Editor > New query**, cole o arquivo `supabase/schema.sql` inteiro e clique em **Run**.
-3. Ainda no SQL Editor, libere o seu e-mail como admin (troque o e-mail):
+3. Ainda no SQL Editor, libere o seu e-mail como admin (troque o e-mail e clique em Run):
    ```sql
    insert into public.emails_permitidos (email, papel) values ('seu-email@gmail.com', 'admin')
      on conflict (email) do update set papel = 'admin';
    ```
-4. **Authentication > Emails > Templates > Magic Link**: troque o corpo do e-mail para mandar o código:
-   ```html
-   <h2>Seu código da Mídia QT</h2>
-   <p>Digite este código no app: <b style="font-size:24px">{{ .Token }}</b></p>
-   ```
-   (O login é por código porque, no iPhone, o link abriria no Safari e não no app instalado.)
-5. **Authentication > URL Configuration**: em Site URL coloque o endereço da Vercel (passo 2) depois que ele existir.
-6. **Project Settings > API**: copie a **Project URL** e a chave **anon public**.
+4. **Desligue a confirmação de e-mail** (o login é por e-mail e senha, sem e-mail de confirmação):
+   **Authentication > Sign In / Providers > Email** e desligue **Confirm email**. Clique em **Save**.
+   (No painel em português: Autenticação > Entrar / Provedores > E-mail > "Confirmar e-mail" desligado.)
+5. **Project Settings > API** (ou **Data API**): copie a **Project URL** e a chave **anon public**.
 
-> O envio de e-mail grátis do Supabase tem limite baixo por hora. Pra 8 pessoas dá conta;
-> se travar, dá pra ligar um SMTP grátis (ex.: Resend ou Brevo) em Authentication > SMTP.
+#### Como funciona o acesso
+- Só entra no app quem tem o e-mail na lista de liberados. Você (admin) libera pelo app em Perfil > Gerenciar membros.
+- A pessoa abre o app, toca em **Primeiro acesso**, digita o e-mail liberado e cria a própria senha.
+- Quem criar acesso com e-mail não liberado fica em "Aguardando liberação" até você liberar.
+- **Seu primeiro acesso:** depois do passo 3, abra o app, toque em **Primeiro acesso** com o seu e-mail e crie sua senha. Você já entra como admin.
+
+#### Se alguém esquecer a senha
+No Supabase, **SQL Editor**, troque o e-mail e a senha provisória e rode:
+```sql
+update auth.users set encrypted_password = crypt('senha-provisoria', gen_salt('bf'))
+  where email = 'email@da.pessoa';
+```
+Passe a senha provisória pra pessoa entrar.
 
 ### 2. Vercel (hospedagem)
 1. Suba esta pasta num repositório no GitHub (privado).
@@ -46,7 +53,7 @@ npm run dev
 ```
 
 ## Etapas
-- [x] 1. Base: login, membros, instalação no celular, telas base, banco completo
+- [x] 1. Base: login com e-mail e senha, membros, instalação no celular, telas base, banco completo
 - [ ] 2. Escala e agenda (montar escala, confirmar presença, eventos extras)
 - [ ] 3. Notificações (escalado, lembrete na véspera, avisos)
 - [ ] 4. Avisos e trabalhos semanais (cadastro pelo admin)

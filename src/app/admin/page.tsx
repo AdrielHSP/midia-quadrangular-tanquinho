@@ -32,7 +32,7 @@ export default function Admin() {
     e.preventDefault();
     const em = email.trim().toLowerCase();
     const { error } = await supabase.from("emails_permitidos").upsert({ email: em, papel: "membro" });
-    setMsg(error ? "Não deu pra liberar esse e-mail." : `Liberado! Manda o link do app pra ${em}.`);
+    setMsg(error ? "Não deu pra liberar esse e-mail." : `Liberado! Manda o link do app pra ${em} entrar em "Primeiro acesso".`);
     setEmail("");
     carregar();
   }
@@ -56,7 +56,7 @@ export default function Admin() {
   return (
     <div>
       <h1 className="text-xl font-bold">Membros da equipe</h1>
-      <p className="mt-1 text-sm text-[var(--mut)]">Libere o e-mail da pessoa e mande o link do app. Ela entra com código no e-mail.</p>
+      <p className="mt-1 text-sm text-[var(--mut)]">Libere o e-mail da pessoa e mande o link do app. No primeiro acesso ela cria a própria senha.</p>
 
       <form onSubmit={liberar} className="card mt-4 flex flex-col gap-3">
         <input type="email" inputMode="email" required className="campo" placeholder="email@da.pessoa"
