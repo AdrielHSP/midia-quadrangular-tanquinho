@@ -6,24 +6,18 @@ import { supabase, type Perfil } from "@/lib/supabase";
 import { buscarCultos, buscarEquipe, nomeDe, type Culto } from "@/lib/dados";
 import { formatarDia, formatarHora } from "@/lib/cultos";
 
-type Item = { id: string; texto: string; momento: "antes" | "depois"; ordem: number };
-type Marca = { id: string; item_id: string; perfil_id: string | null; marcado_em: string };
 type Pilhas = { id: string; culto_id: string | null; carregadas: number; descarregadas: number; observacao: string | null; perfil_id: string | null; criado_em: string };
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
-export default function ChecklistPage() {
+export default function PilhasPage() {
   const { perfil } = useAuth();
   const admin = perfil?.papel === "admin";
   const [cultos, setCultos] = useState<Culto[]>([]);
   const [cultoId, setCultoId] = useState<string>("");
-  const [itens, setItens] = useState<Item[]>([]);
-  const [marcas, setMarcas] = useState<Marca[]>([]);
   const [pilhas, setPilhas] = useState<Pilhas[]>([]);
   const [equipe, setEquipe] = useState<Perfil[]>([]);
-  const [editar, setEditar] = useState(false);
   const [msg, setMsg] = useState("");
-  const [erroTopo, setErroTopo] = useState("");
 
   // cultos de 10 dias atrás até 10 dias à frente; escolhe o de hoje/mais recente
   const carregarBase = useCallback(async () => {
@@ -32,39 +26,19 @@ export default function ChecklistPage() {
     setCultos(c);
     const atual = [...c].reverse().find((x) => new Date(x.inicio).getTime() < agora + 6 * 3600000) ?? c[0];
     setCultoId((id) => id || atual?.id || "");
-    const [it, eq, pl] = await Promise.all([
-      supabase.from("checklist_itens").select("*").order("momento").order("ordem"),
+    const [eq, pl] = await Promise.all([
       buscarEquipe(),
       supabase.from("pilhas_registros").select("*").order("criado_em", { ascending: false }).limit(10),
     ]);
-    setItens((it.data as Item[]) ?? []);
     setEquipe(eq);
     setPilhas((pl.data as Pilhas[]) ?? []);
   }, []);
 
-  const carregarMarcas = useCallback(async () => {
-    if (!cultoId) return setMarcas([]);
-    const { data } = await supabase.from("checklist_marcas").select("id,item_id,perfil_id,marcado_em").eq("culto_id", cultoId);
-    setMarcas((data as Marca[]) ?? []);
-  }, [cultoId]);
-
   useEffect(() => {
     if (perfil) carregarBase();
   }, [perfil, carregarBase]);
-  useEffect(() => {
-    if (perfil) carregarMarcas();
-  }, [perfil, carregarMarcas]);
 
   if (!perfil) return null;
-
-  async function alternar(item: Item) {
-    const m = marcas.find((x) => x.item_id === item.id);
-    const { error } = m
-      ? await supabase.from("checklist_marcas").delete().eq("id", m.id)
-      : await supabase.from("checklist_marcas").insert({ culto_id: cultoId, item_id: item.id, perfil_id: perfil!.id });
-    setErroTopo(error ? `Não deu pra marcar (${error.message}).` : "");
-    carregarMarcas();
-  }
 
   async function registrarPilhas(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
@@ -95,113 +69,24 @@ export default function ChecklistPage() {
     carregarBase();
   }
 
-  async function novoItem(ev: React.FormEvent<HTMLFormElement>) {
-    ev.preventDefault();
-    const form = ev.currentTarget;
-    const f = new FormData(form);
-    const momento = String(f.get("momento")) as Item["momento"];
-    const ordem = Math.max(0, ...itens.filter((i) => i.momento === momento).map((i) => i.ordem)) + 1;
-    const { error } = await supabase.from("checklist_itens").insert({ texto: String(f.get("texto")).trim(), momento, ordem });
-    setErroTopo(error ? `Não deu pra adicionar o item (${error.message}).` : "");
-    if (!error) form.reset();
-    carregarBase();
-  }
-
-  async function apagarItem(i: Item) {
-    if (!confirm(`Tirar "${i.texto}" do checklist?`)) return;
-    await supabase.from("checklist_itens").delete().eq("id", i.id);
-    carregarBase();
-  }
-
-  async function renomearItem(i: Item) {
-    const t = prompt("Item do checklist:", i.texto);
-    if (!t?.trim()) return;
-    await supabase.from("checklist_itens").update({ texto: t.trim() }).eq("id", i.id);
-    carregarBase();
-  }
-
   const culto = cultos.find((c) => c.id === cultoId);
   const ultima = pilhas[0];
 
-  const secao = (momento: Item["momento"], titulo: string) => {
-    const lista = itens.filter((i) => i.momento === momento);
-    const feitos = lista.filter((i) => marcas.some((m) => m.item_id === i.id)).length;
-    return (
-      <>
-        <div className="mb-2 mt-5 flex items-center justify-between">
-          <h2 className="text-sm font-medium text-[var(--mut)]">{titulo}</h2>
-          <span className="text-xs text-[var(--mut)]">{feitos}/{lista.length}</span>
-        </div>
-        <ul className="card flex flex-col divide-y divide-[var(--borda)] !py-1">
-          {lista.length === 0 && <li className="py-3 text-sm text-[var(--mut)]">Nenhum item.</li>}
-          {lista.map((i) => {
-            const m = marcas.find((x) => x.item_id === i.id);
-            return (
-              <li key={i.id} className="flex items-center gap-3 py-3">
-                {editar ? (
-                  <>
-                    <span className="flex-1 text-sm">{i.texto}</span>
-                    <button className="text-xs text-[var(--mut)] underline" onClick={() => renomearItem(i)}>Editar</button>
-                    <button className="text-xs text-[var(--mut)] underline" onClick={() => apagarItem(i)}>Tirar</button>
-                  </>
-                ) : (
-                  <button className="flex flex-1 items-center gap-3 text-left" onClick={() => alternar(i)} disabled={!cultoId}>
-                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${m ? "border-emerald-600 bg-emerald-600 text-white" : "border-[var(--acc)]"}`}>
-                      {m && "✓"}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-sm ${m ? "text-[var(--mut)] line-through" : ""}`}>{i.texto}</span>
-                      {m && <span className="block text-[11px] text-[var(--mut)]">{nomeDe(equipe, m.perfil_id) ?? "—"} · {fmt.format(new Date(m.marcado_em))}</span>}
-                    </span>
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </>
-    );
-  };
-
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Checklist do culto</h1>
-        {admin && (
-          <button className={editar ? "btn !py-2 text-sm" : "btn-sec !py-2 text-sm"} onClick={() => setEditar(!editar)}>
-            {editar ? "Pronto" : "Editar itens"}
-          </button>
-        )}
-      </div>
+      <h1 className="text-xl font-bold">Pilhas e baterias</h1>
+      <p className="mt-1 text-sm text-[var(--mut)]">No fim do culto, testa as pilhas e registra quantas ficaram carregadas e descarregadas pro próximo culto.</p>
 
-      {!editar && (
-        <select className="campo mt-4" value={cultoId} onChange={(e) => setCultoId(e.target.value)}>
-          {cultos.length === 0 && <option value="">Nenhum culto por perto</option>}
-          {cultos.map((c) => (
-            <option key={c.id} value={c.id}>{formatarDia(new Date(c.inicio))} · {formatarHora(new Date(c.inicio))} · {c.titulo}</option>
-          ))}
-        </select>
-      )}
+      <select className="campo mt-4" value={cultoId} onChange={(e) => setCultoId(e.target.value)}>
+        {cultos.length === 0 && <option value="">Nenhum culto por perto</option>}
+        {cultos.map((c) => (
+          <option key={c.id} value={c.id}>{formatarDia(new Date(c.inicio))} · {formatarHora(new Date(c.inicio))} · {c.titulo}</option>
+        ))}
+      </select>
 
-      {editar && (
-        <form onSubmit={novoItem} className="card mt-4 flex flex-col gap-3">
-          <div className="font-medium">Novo item</div>
-          <input name="texto" required className="campo" placeholder="Ex.: Ligar a câmera da transmissão" />
-          <select name="momento" className="campo" defaultValue="antes">
-            <option value="antes">Antes do culto</option>
-            <option value="depois">Depois do culto</option>
-          </select>
-          <button className="btn self-start">Adicionar</button>
-        </form>
-      )}
-
-      {erroTopo && <p className="mt-3 text-sm text-red-600 dark:text-red-300">{erroTopo}</p>}
-      {secao("antes", "Antes do culto")}
-      {secao("depois", "Depois do culto")}
-
-      {!editar && (
+      {(
         <>
-          <h2 className="titulo-secao">Pilhas e baterias</h2>
+          <div className="mt-4" />
           {ultima && (
             <div className="card mb-2 border-l-4 border-[var(--acc)]">
               <div className="text-sm text-[var(--mut)]">Última contagem</div>

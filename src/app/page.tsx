@@ -96,9 +96,9 @@ export default function Inicio() {
 
       <Link href="/checklist" className="card mt-3 flex items-center justify-between">
         <span>
-          <span className="block font-medium">✅ Checklist do culto</span>
+          <span className="block font-medium">🔋 Pilhas e baterias</span>
           <span className="block text-sm text-[var(--mut)]">
-            {pilhas ? <>Pilhas: <b className="text-emerald-700 dark:text-emerald-300">{pilhas.carregadas}</b> carregadas · <b className="text-red-600 dark:text-red-300">{pilhas.descarregadas}</b> descarregadas</> : "Equipamentos e contagem de pilhas"}
+            {pilhas ? <>Pilhas: <b className="text-emerald-700 dark:text-emerald-300">{pilhas.carregadas}</b> carregadas · <b className="text-red-600 dark:text-red-300">{pilhas.descarregadas}</b> descarregadas</> : "Registre a contagem no fim do culto"}
           </span>
         </span>
         <span className="text-[var(--mut)]">→</span>
