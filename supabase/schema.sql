@@ -233,6 +233,49 @@ create table if not exists public.midias (
   criado_em timestamptz not null default now()
 );
 
+
+-- ---------- Checklist do culto e pilhas ----------
+create table if not exists public.checklist_itens (
+  id uuid primary key default gen_random_uuid(),
+  texto text not null,
+  momento text not null default 'antes' check (momento in ('antes','depois')),
+  ordem int not null default 0,
+  criado_em timestamptz not null default now()
+);
+
+-- itens iniciais (só se a lista estiver vazia; o admin edita no app)
+insert into public.checklist_itens (texto, momento, ordem)
+select * from (values
+  ('Ligar mesa de som e testar microfones', 'antes', 1),
+  ('Ligar computador e projetor', 'antes', 2),
+  ('Conferir slides e letras do louvor', 'antes', 3),
+  ('Câmera com bateria e cartão de memória', 'antes', 4),
+  ('Testar as pilhas dos microfones', 'depois', 1),
+  ('Colocar pilhas descarregadas pra carregar', 'depois', 2),
+  ('Descarregar as fotos do cartão', 'depois', 3),
+  ('Desligar e guardar os equipamentos', 'depois', 4)
+) v(texto, momento, ordem)
+where not exists (select 1 from public.checklist_itens);
+
+create table if not exists public.checklist_marcas (
+  id uuid primary key default gen_random_uuid(),
+  culto_id uuid not null references public.cultos(id) on delete cascade,
+  item_id uuid not null references public.checklist_itens(id) on delete cascade,
+  perfil_id uuid references public.perfis(id) on delete set null,
+  marcado_em timestamptz not null default now(),
+  unique (culto_id, item_id)
+);
+
+create table if not exists public.pilhas_registros (
+  id uuid primary key default gen_random_uuid(),
+  culto_id uuid references public.cultos(id) on delete set null,
+  carregadas int not null check (carregadas >= 0),
+  descarregadas int not null check (descarregadas >= 0),
+  observacao text,
+  perfil_id uuid references public.perfis(id) on delete set null,
+  criado_em timestamptz not null default now()
+);
+
 -- ---------- Notificações ----------
 create table if not exists public.push_inscricoes (
   id uuid primary key default gen_random_uuid(),
@@ -257,6 +300,9 @@ alter table public.trabalhos enable row level security;
 alter table public.artes enable row level security;
 alter table public.midias enable row level security;
 alter table public.push_inscricoes enable row level security;
+alter table public.checklist_itens enable row level security;
+alter table public.checklist_marcas enable row level security;
+alter table public.pilhas_registros enable row level security;
 
 do $$ declare r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
@@ -298,6 +344,15 @@ create policy artes_editar on public.artes for update using (enviado_por = meu_p
 create policy midias_ver on public.midias for select using (is_ativo());
 create policy midias_subir on public.midias for insert with check (is_ativo() and enviado_por = meu_perfil_id());
 create policy midias_apagar on public.midias for delete using (enviado_por = meu_perfil_id() or is_admin());
+-- checklist: admin edita os itens; qualquer membro marca e registra pilhas
+create policy checklist_itens_ver on public.checklist_itens for select using (is_ativo());
+create policy checklist_itens_admin on public.checklist_itens for all using (is_admin()) with check (is_admin());
+create policy checklist_marcas_ver on public.checklist_marcas for select using (is_ativo());
+create policy checklist_marcas_marcar on public.checklist_marcas for insert with check (is_ativo() and perfil_id = meu_perfil_id());
+create policy checklist_marcas_desmarcar on public.checklist_marcas for delete using (is_ativo());
+create policy pilhas_ver on public.pilhas_registros for select using (is_ativo());
+create policy pilhas_registrar on public.pilhas_registros for insert with check (is_ativo() and perfil_id = meu_perfil_id());
+create policy pilhas_apagar on public.pilhas_registros for delete using (perfil_id = meu_perfil_id() or is_admin());
 -- notificações: cada um cuida das suas
 create policy push_proprio on public.push_inscricoes for all
   using (perfil_id = meu_perfil_id()) with check (perfil_id = meu_perfil_id());

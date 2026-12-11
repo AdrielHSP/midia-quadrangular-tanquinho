@@ -25,6 +25,7 @@ export default function Inicio() {
   const [culto, setCulto] = useState<Culto | null>(null);
   const [fixo, setFixo] = useState<ReturnType<typeof proximoCulto> | null>(null);
   const [postos, setPostos] = useState<Posto[]>([]);
+  const [pilhas, setPilhas] = useState<{ carregadas: number; descarregadas: number; criado_em: string } | null>(null);
   const [equipe, setEquipe] = useState<Perfil[]>([]);
 
   async function carregarCulto(admin: boolean) {
@@ -32,6 +33,8 @@ export default function Inicio() {
     const de = new Date(Date.now() - 2 * 3600 * 1000);
     const [c, p, eq] = await Promise.all([buscarCultos(de, new Date(Date.now() + 15 * 86400 * 1000)), buscarPostos(), buscarEquipe()]);
     setCulto(c[0] ?? null);
+    const { data: pl } = await supabase.from("pilhas_registros").select("carregadas,descarregadas,criado_em").order("criado_em", { ascending: false }).limit(1);
+    setPilhas(pl?.[0] ?? null);
     setPostos(p);
     setEquipe(eq);
   }
@@ -89,6 +92,16 @@ export default function Inicio() {
           )}
         </div>
       )}
+
+      <Link href="/checklist" className="card mt-3 flex items-center justify-between">
+        <span>
+          <span className="block font-medium">✅ Checklist do culto</span>
+          <span className="block text-sm text-[var(--mut)]">
+            {pilhas ? <>Pilhas: <b className="text-emerald-700 dark:text-emerald-300">{pilhas.carregadas}</b> carregadas · <b className="text-red-600 dark:text-red-300">{pilhas.descarregadas}</b> descarregadas</> : "Equipamentos e contagem de pilhas"}
+          </span>
+        </span>
+        <span className="text-[var(--mut)]">→</span>
+      </Link>
 
       <Cabecalho titulo="Avisos" href="/avisos" admin={perfil?.papel === "admin"} />
       {avisos === null ? null : avisos.length === 0 ? (
