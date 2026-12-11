@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* Paleta Petróleo e Areia — modo claro */
+:root {
+  --pri: #0b3c51;
+  --acc: #a28f6a;
+  --acc-txt: #8a7652;
+  --sec: #3f7b8c;
+  --sec-txt: #2f6676;
+  --bg: #e5e2dd;
+  --card: #ffffff;
+  --txt: #0b2530;
+  --mut: #5e6b70;
+  --borda: #d6d2cb;
+}
+
+/* Modo escuro — troca sozinho conforme o celular */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pri: #0b3c51;
+    --acc: #a28f6a;
+    --acc-txt: #c2ad84;
+    --sec: #3f7b8c;
+    --sec-txt: #8fc3d1;
+    --bg: #082a39;
+    --card: #0f4660;
+    --txt: #edebe7;
+    --mut: #a9bcc4;
+    --borda: #15536f;
+  }
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--txt);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .card { @apply rounded-2xl bg-[var(--card)] p-4 shadow-sm; }
+  .titulo-secao { @apply mb-2 mt-5 text-sm font-medium text-[var(--mut)]; }
+  .btn { @apply inline-flex items-center justify-center rounded-full bg-[var(--acc)] px-5 py-2.5 font-semibold text-[#1d1a14] active:opacity-80 disabled:opacity-50; }
+  .btn-sec { @apply inline-flex items-center justify-center rounded-full border border-[var(--borda)] px-5 py-2.5 font-medium active:opacity-80 disabled:opacity-50; }
+  .campo { @apply w-full rounded-xl border border-[var(--borda)] bg-[var(--card)] px-4 py-3 text-base outline-none focus:border-[var(--sec)]; }
+}

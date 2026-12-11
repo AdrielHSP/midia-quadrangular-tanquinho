@@ -1,0 +1,20 @@
+import { createClient } from "@supabase/supabase-js";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+export const supabaseConfigurado = Boolean(url && key);
+
+// Cliente único no navegador. A segurança fica no banco (RLS), então a chave pública é segura aqui.
+export const supabase = createClient(url || "http://localhost", key || "sem-chave", {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+});
+
+export type Perfil = {
+  id: string;
+  nome: string;
+  email: string;
+  papel: "admin" | "membro";
+  ativo: boolean;
+  criado_em: string;
+};
