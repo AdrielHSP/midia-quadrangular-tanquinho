@@ -9,6 +9,30 @@ import { Simbolo } from "@/components/Icones";
 
 // Login com e-mail e senha. "Primeiro acesso" cria a senha; só e-mails liberados pelo admin
 // entram de fato no app (os outros ficam em "aguardando liberação").
+// Traduz o erro do Supabase pra algo que dá pra agir. Mostra o detalhe técnico no fim.
+function explicarErro(code: string | undefined, msg: string): string {
+  const m: Record<string, string> = {
+    invalid_credentials: "E-mail ou senha incorretos.",
+    email_not_confirmed: "E-mail não confirmado. O admin precisa desligar \"Confirmar e-mail\" no Supabase.",
+    user_already_exists: "Esse e-mail já tem acesso. Use a aba Entrar.",
+    email_exists: "Esse e-mail já tem acesso. Use a aba Entrar.",
+    weak_password: "Senha fraca para as regras do Supabase. Use uma senha maior, com letras e números.",
+    signup_disabled: "Cadastro desligado no Supabase. O admin precisa ligar \"Permitir novos usuários\".",
+    email_provider_disabled: "Login por e-mail desligado no Supabase. O admin precisa ligar o provedor E-mail.",
+    over_email_send_rate_limit: "O Supabase bloqueou por excesso de e-mails. Desligue \"Confirmar e-mail\" no Supabase e tente de novo em alguns minutos.",
+    over_request_rate_limit: "Muitas tentativas seguidas. Espere alguns minutos.",
+    email_address_invalid: "E-mail inválido.",
+    validation_failed: "Confira o e-mail e a senha.",
+    unexpected_failure: "Erro no banco ao criar o perfil. Confira se o schema.sql rodou inteiro sem erro.",
+  };
+  const amigavel = (code && m[code]) ||
+    (/database error/i.test(msg) ? m.unexpected_failure :
+     /invalid api key|no api key/i.test(msg) ? "Chave do Supabase errada na Vercel (NEXT_PUBLIC_SUPABASE_ANON_KEY)." :
+     /failed to fetch|network/i.test(msg) ? "Sem conexão com o Supabase. Confira a internet e a URL do Supabase na Vercel." :
+     "Não deu certo.");
+  return `${amigavel} (${code || msg})`;
+}
+
 export default function Entrar() {
   const { session } = useAuth();
   const router = useRouter();
@@ -36,11 +60,11 @@ export default function Entrar() {
       const { data, error } = await supabase.auth.signUp({ email: em, password: senha });
       setEnviando(false);
       if (error) {
-        if (/already|registered|exists/i.test(error.message))
-          setErro("Esse e-mail já tem acesso. Use a aba Entrar.");
-        else setErro("Não deu pra criar o acesso. Tenta de novo.");
+        setErro(explicarErro(error.code, error.message));
+      } else if (data.user && data.user.identities?.length === 0) {
+        setErro("Esse e-mail já tem acesso. Use a aba Entrar.");
       } else if (!data.session) {
-        setErro("Acesso criado, mas falta desligar a confirmação de e-mail no Supabase. Avisa o admin.");
+        setErro("Acesso criado, mas o Supabase está pedindo confirmação por e-mail. O admin precisa desligar \"Confirmar e-mail\" no Supabase.");
       }
       return;
     }
@@ -48,7 +72,7 @@ export default function Entrar() {
     setEnviando(true);
     const { error } = await supabase.auth.signInWithPassword({ email: em, password: senha });
     setEnviando(false);
-    if (error) setErro("E-mail ou senha incorretos.");
+    if (error) setErro(explicarErro(error.code, error.message));
   }
 
   const aba = (m: "entrar" | "primeiro", rotulo: string) => (
