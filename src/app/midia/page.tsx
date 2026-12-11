@@ -1,4 +1,14 @@
-import { EmBreve } from "@/components/EmBreve";
+import { Galeria } from "@/components/Galeria";
+
 export default function Page() {
-  return <EmBreve titulo="Imagens e vídeos" texto="Galeria de fotos e vídeos dos cultos. Todo mundo vai poder subir direto da câmera ou da galeria. Chega na etapa 5." />;
+  return (
+    <Galeria
+      tabela="midias"
+      bucket="midias"
+      titulo="Imagens e vídeos"
+      descricao="Fotos e vídeos dos cultos e eventos. Todo mundo da equipe pode subir e baixar."
+      campoTexto="legenda"
+      placeholderTexto="Legenda (ex.: Santa Ceia 13/12)"
+    />
+  );
 }

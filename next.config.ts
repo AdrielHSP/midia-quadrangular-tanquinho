@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
+// Versão do deploy: o app compara com /versao.json e recarrega sozinho quando sai versão nova.
+const VERSAO = process.env.VERCEL_GIT_COMMIT_SHA || "dev";
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  env: { NEXT_PUBLIC_VERSAO: VERSAO },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

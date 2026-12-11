@@ -1,4 +1,16 @@
-import { EmBreve } from "@/components/EmBreve";
+import { Galeria } from "@/components/Galeria";
+
 export default function Page() {
-  return <EmBreve titulo="Artes da semana" texto="Aqui ficam as artes que vão ser postadas, organizadas por data. Chega na etapa 5." />;
+  return (
+    <Galeria
+      tabela="artes"
+      bucket="artes"
+      titulo="Artes da semana"
+      descricao="Artes que vão ser postadas. Todo mundo da equipe pode subir foto ou vídeo."
+      campoTexto="titulo"
+      placeholderTexto="Título (ex.: Culto de domingo)"
+      campoData="data_postagem"
+      rotuloData="Data da postagem (opcional)"
+    />
+  );
 }

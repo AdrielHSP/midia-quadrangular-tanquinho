@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/components/Auth";
 import { Shell } from "@/components/Shell";
+import { Atualizador } from "@/components/Atualizador";
 
 export const metadata: Metadata = {
   title: "Mídia Quadrangular Tanquinho",
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
+        <Atualizador />
         <AuthProvider>
           <Shell>{children}</Shell>
         </AuthProvider>

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "prebuild": "node -e \"require('fs').writeFileSync('public/versao.json', JSON.stringify({v: process.env.VERCEL_GIT_COMMIT_SHA || 'dev'}))\""
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -61,5 +61,5 @@ npm run dev
 - [x] 2. Escala e agenda (montar escala, confirmar presença, eventos extras)
 - [ ] 3. Notificações (escalado, lembrete na véspera, avisos)
 - [ ] 4. Avisos e trabalhos semanais (cadastro pelo admin)
-- [ ] 5. Artes da semana e galeria de imagens e vídeos
+- [x] 5. Artes da semana e galeria de imagens e vídeos (upload liberado pra toda a equipe)
 - [ ] 6. Teste com a equipe

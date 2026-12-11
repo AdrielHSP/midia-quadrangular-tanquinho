@@ -217,6 +217,12 @@ create table if not exists public.artes (
   criado_em timestamptz not null default now()
 );
 
+-- Artes também aceitam vídeo; título opcional
+alter table public.artes add column if not exists tipo text not null default 'foto';
+alter table public.artes alter column titulo set default '';
+alter table public.artes drop constraint if exists artes_tipo_check;
+alter table public.artes add constraint artes_tipo_check check (tipo in ('foto','video'));
+
 create table if not exists public.midias (
   id uuid primary key default gen_random_uuid(),
   tipo text not null check (tipo in ('foto','video')),
@@ -301,6 +307,7 @@ create policy push_proprio on public.push_inscricoes for all
 -- =====================================================================
 insert into storage.buckets (id, name, public) values ('artes','artes', false)
   on conflict (id) do nothing;
+-- (limite por arquivo do plano grátis: 50 MB)
 insert into storage.buckets (id, name, public) values ('midias','midias', false)
   on conflict (id) do nothing;
 

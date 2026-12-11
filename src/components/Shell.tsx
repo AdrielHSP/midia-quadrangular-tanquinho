@@ -36,7 +36,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [carregando, session, publica, router]);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
   }, []);
 
   if (!supabaseConfigurado) {

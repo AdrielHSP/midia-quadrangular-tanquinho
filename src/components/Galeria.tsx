@@ -1,0 +1,234 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/Auth";
+import { supabase, type Perfil } from "@/lib/supabase";
+import { buscarEquipe, nomeDe } from "@/lib/dados";
+
+type Item = {
+  id: string;
+  tipo: "foto" | "video";
+  arquivo: string;
+  texto: string | null;
+  data: string | null;
+  enviado_por: string | null;
+  criado_em: string;
+  url?: string;
+};
+
+type Config = {
+  tabela: "artes" | "midias";
+  bucket: "artes" | "midias";
+  titulo: string;
+  descricao: string;
+  campoTexto: "titulo" | "legenda";
+  placeholderTexto: string;
+  campoData?: "data_postagem";
+  rotuloData?: string;
+};
+
+const LIMITE_MB = 50;
+
+// Reduz fotos grandes antes de subir (economiza espaço e dados). Vídeo sobe como está.
+async function comprimirFoto(f: File): Promise<Blob> {
+  if (!f.type.startsWith("image/") || f.type === "image/gif" || f.size < 800 * 1024) return f;
+  try {
+    const bmp = await createImageBitmap(f);
+    const max = 2400;
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.88));
+    return b && b.size < f.size ? b : f;
+  } catch {
+    return f;
+  }
+}
+
+const fmtData = (iso: string) => iso.split("T")[0].split("-").reverse().join("/");
+
+export function Galeria(cfg: Config) {
+  const { perfil } = useAuth();
+  const [itens, setItens] = useState<Item[] | null>(null);
+  const [equipe, setEquipe] = useState<Perfil[]>([]);
+  const [aberto, setAberto] = useState<Item | null>(null);
+  const [form, setForm] = useState(false);
+  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [texto, setTexto] = useState("");
+  const [data, setData] = useState("");
+  const [enviando, setEnviando] = useState("");
+  const [erro, setErro] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  const carregar = useCallback(async () => {
+    const cols = `id,tipo,arquivo,texto:${cfg.campoTexto},${cfg.campoData ? `data:${cfg.campoData},` : ""}enviado_por,criado_em`;
+    let q = supabase.from(cfg.tabela).select(cols);
+    q = cfg.campoData ? q.order(cfg.campoData, { ascending: false, nullsFirst: false }) : q;
+    const { data: linhas } = await q.order("criado_em", { ascending: false }).limit(120);
+    const lista = ((linhas as unknown as Item[]) ?? []).map((i) => ({ ...i, data: i.data ?? null }));
+    if (lista.length) {
+      const { data: urls } = await supabase.storage.from(cfg.bucket).createSignedUrls(lista.map((i) => i.arquivo), 3600);
+      urls?.forEach((u, k) => (lista[k].url = u.signedUrl ?? undefined));
+    }
+    setItens(lista);
+    setEquipe(await buscarEquipe());
+  }, [cfg.bucket, cfg.campoData, cfg.campoTexto, cfg.tabela]);
+
+  useEffect(() => {
+    if (perfil) carregar();
+  }, [perfil, carregar]);
+
+  if (!perfil) return null;
+
+  function escolher(e: React.ChangeEvent<HTMLInputElement>) {
+    setErro("");
+    const fs = Array.from(e.target.files ?? []);
+    const grandes = fs.filter((f) => f.type.startsWith("video/") && f.size > LIMITE_MB * 1024 * 1024);
+    if (grandes.length) setErro(`Vídeo com mais de ${LIMITE_MB} MB não sobe no plano grátis. Corta ou exporta em qualidade menor.`);
+    setArquivos(fs.filter((f) => !grandes.includes(f)));
+    if (fs.length) setForm(true);
+  }
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!arquivos.length) return;
+    setErro("");
+    let falhas = 0;
+    for (let i = 0; i < arquivos.length; i++) {
+      const f = arquivos[i];
+      setEnviando(`Enviando ${i + 1} de ${arquivos.length}...`);
+      const video = f.type.startsWith("video/");
+      const corpo = video ? f : await comprimirFoto(f);
+      const ext = video ? (f.name.split(".").pop() || "mp4").toLowerCase() : corpo === f ? (f.name.split(".").pop() || "jpg").toLowerCase() : "jpg";
+      const caminho = `${perfil!.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const up = await supabase.storage.from(cfg.bucket).upload(caminho, corpo, {
+        contentType: video ? f.type || "video/mp4" : corpo === f ? f.type : "image/jpeg",
+      });
+      if (up.error) {
+        falhas++;
+        continue;
+      }
+      const linha: Record<string, unknown> = {
+        tipo: video ? "video" : "foto",
+        arquivo: caminho,
+        [cfg.campoTexto]: texto.trim() || (cfg.campoTexto === "titulo" ? "" : null),
+        enviado_por: perfil!.id,
+      };
+      if (cfg.campoData && data) linha[cfg.campoData] = data;
+      const ins = await supabase.from(cfg.tabela).insert(linha);
+      if (ins.error) {
+        falhas++;
+        await supabase.storage.from(cfg.bucket).remove([caminho]);
+      }
+    }
+    setEnviando("");
+    if (falhas) setErro(`${falhas} arquivo(s) não subiram. Confere a internet e tenta de novo.`);
+    setArquivos([]);
+    setTexto("");
+    setForm(false);
+    if (input.current) input.current.value = "";
+    carregar();
+  }
+
+  async function apagar(i: Item) {
+    if (!confirm("Apagar esse arquivo?")) return;
+    await supabase.storage.from(cfg.bucket).remove([i.arquivo]);
+    await supabase.from(cfg.tabela).delete().eq("id", i.id);
+    setAberto(null);
+    carregar();
+  }
+
+  const podeApagar = (i: Item) => i.enviado_por === perfil.id || perfil.papel === "admin";
+
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">{cfg.titulo}</h1>
+        <button className="btn !py-2 text-sm" onClick={() => input.current?.click()} disabled={!!enviando}>
+          + Adicionar
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-[var(--mut)]">{cfg.descricao}</p>
+
+      <input ref={input} type="file" accept="image/*,video/*" multiple className="hidden" onChange={escolher} />
+
+      {form && arquivos.length > 0 && (
+        <form onSubmit={enviar} className="card mt-4 flex flex-col gap-3">
+          <div className="text-sm">
+            {arquivos.length} arquivo(s): {arquivos.filter((f) => f.type.startsWith("image/")).length} foto(s),{" "}
+            {arquivos.filter((f) => f.type.startsWith("video/")).length} vídeo(s)
+          </div>
+          <input className="campo" placeholder={cfg.placeholderTexto} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          {cfg.campoData && (
+            <label className="flex flex-col gap-1 text-sm text-[var(--mut)]">
+              {cfg.rotuloData}
+              <input type="date" className="campo" value={data} onChange={(e) => setData(e.target.value)} />
+            </label>
+          )}
+          <div className="flex gap-2">
+            <button className="btn" disabled={!!enviando}>{enviando || "Enviar"}</button>
+            {!enviando && (
+              <button type="button" className="btn-sec" onClick={() => { setForm(false); setArquivos([]); }}>Cancelar</button>
+            )}
+          </div>
+        </form>
+      )}
+      {erro && <p className="mt-3 text-sm text-red-600 dark:text-red-300">{erro}</p>}
+
+      {itens === null ? null : itens.length === 0 ? (
+        <div className="card mt-4 text-sm text-[var(--mut)]">Nada por aqui ainda. Toque em + Adicionar pra subir foto ou vídeo.</div>
+      ) : (
+        <ul className="mt-4 grid grid-cols-3 gap-1.5">
+          {itens.map((i) => (
+            <li key={i.id}>
+              <button onClick={() => setAberto(i)} className="relative block aspect-square w-full overflow-hidden rounded-lg bg-[var(--card)]">
+                {i.url && i.tipo === "foto" && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={i.url} alt={i.texto ?? ""} loading="lazy" className="h-full w-full object-cover" />
+                )}
+                {i.url && i.tipo === "video" && (
+                  <video src={`${i.url}#t=0.1`} preload="metadata" muted playsInline className="h-full w-full object-cover" />
+                )}
+                {i.tipo === "video" && (
+                  <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 text-[10px] text-white">▶ vídeo</span>
+                )}
+                {i.data && (
+                  <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 text-[10px] text-white">{fmtData(i.data)}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {aberto && (
+        <div className="fixed inset-0 z-30 flex flex-col bg-black/95 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-white" onClick={() => setAberto(null)}>
+          <div className="flex items-center justify-between p-3" onClick={(e) => e.stopPropagation()}>
+            <button className="px-2 py-1 text-sm" onClick={() => setAberto(null)}>✕ Fechar</button>
+            <div className="flex gap-3 text-sm">
+              {aberto.url && <a href={`${aberto.url}&download=`} className="underline">Baixar</a>}
+              {podeApagar(aberto) && <button className="text-red-300 underline" onClick={() => apagar(aberto)}>Apagar</button>}
+            </div>
+          </div>
+          <div className="flex flex-1 items-center justify-center overflow-hidden px-2" onClick={(e) => e.stopPropagation()}>
+            {aberto.tipo === "foto" ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={aberto.url} alt="" className="max-h-full max-w-full object-contain" />
+            ) : (
+              <video src={aberto.url} controls playsInline autoPlay className="max-h-full max-w-full" />
+            )}
+          </div>
+          <div className="p-4 text-sm" onClick={(e) => e.stopPropagation()}>
+            {aberto.texto && <div className="font-medium">{aberto.texto}</div>}
+            <div className="opacity-70">
+              {nomeDe(equipe, aberto.enviado_por) ?? "—"} · enviado em {fmtData(aberto.criado_em)}
+              {aberto.data && ` · postar em ${fmtData(aberto.data)}`}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
