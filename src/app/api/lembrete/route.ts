@@ -45,5 +45,5 @@ export async function GET(req: Request) {
     const l = porResp.get(pid)!;
     return { titulo: "📝 Prazo amanhã", texto: l.length === 1 ? l[0] : `${l.length} trabalhos: ${l.slice(0, 3).join(", ")}`, url: "/trabalhos" };
   });
-  return Response.json({ ok: true, pessoas: porPessoa.size, enviados: n, trabalhos: nt });
+  return Response.json({ ok: true, escala: n, trabalhos: nt });
 }

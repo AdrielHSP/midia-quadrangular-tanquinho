@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabase, type Perfil } from "@/lib/supabase";
 import { buscarEquipe, nomeDe } from "@/lib/dados";
-import { notificar } from "@/lib/push";
+import { notificar, resumoEnvio } from "@/lib/push";
 
 type Aviso = { id: string; titulo: string; texto: string | null; fixado: boolean; autor_id: string | null; criado_em: string };
 
@@ -17,6 +17,7 @@ export default function AvisosPage() {
   const [equipe, setEquipe] = useState<Perfil[]>([]);
   const [editando, setEditando] = useState<Aviso | "novo" | null>(null);
   const [erro, setErro] = useState("");
+  const [info, setInfo] = useState("");
 
   const carregar = useCallback(async () => {
     const { data } = await supabase.from("avisos").select("*").order("fixado", { ascending: false }).order("criado_em", { ascending: false });
@@ -38,7 +39,10 @@ export default function AvisosPage() {
     if (editando === "novo") {
       const { data, error } = await supabase.from("avisos").insert({ ...dados, autor_id: perfil!.id }).select("id").single();
       if (error) return setErro("Não deu pra salvar o aviso.");
-      notificar({ tipo: "aviso", id: data.id });
+      setInfo("Aviso publicado. Enviando notificação…");
+      notificar({ tipo: "aviso", id: data.id }).then((r) =>
+        setInfo(`Aviso publicado. ${resumoEnvio(r, "da equipe")} (Quem publica não recebe o próprio aviso. Pra testar no seu celular, use Perfil > Enviar teste.)`),
+      );
     } else {
       const { error } = await supabase.from("avisos").update(dados).eq("id", (editando as Aviso).id);
       if (error) return setErro("Não deu pra salvar o aviso.");
@@ -78,6 +82,7 @@ export default function AvisosPage() {
         </form>
       )}
       {erro && <p className="mt-3 text-sm text-red-600 dark:text-red-300">{erro}</p>}
+      {info && <p className="card mt-3 text-sm text-[var(--mut)]">{info}</p>}
 
       {avisos === null ? null : avisos.length === 0 ? (
         <div className="card mt-4 text-sm text-[var(--mut)]">Nenhum aviso por enquanto.</div>

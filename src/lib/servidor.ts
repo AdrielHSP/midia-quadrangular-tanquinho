@@ -9,6 +9,12 @@ const VAPID_PUB = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 const VAPID_PRIV = process.env.VAPID_PRIVATE_KEY ?? "";
 
 export const servidorConfigurado = Boolean(URL_SB && SECRETA && VAPID_PUB && VAPID_PRIV);
+export const variaveisFaltando = () =>
+  Object.entries({ NEXT_PUBLIC_SUPABASE_URL: URL_SB, SUPABASE_SERVICE_ROLE_KEY: SECRETA, NEXT_PUBLIC_VAPID_PUBLIC_KEY: VAPID_PUB, VAPID_PRIVATE_KEY: VAPID_PRIV })
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+
+export type Resultado = { pessoas: number; aparelhos: number; enviados: number; erros: string[] };
 
 export const sbAdmin = () =>
   createClient(URL_SB, SECRETA, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -24,11 +30,22 @@ function vapid() {
 export type Aviso = { titulo: string; texto: string; url?: string };
 
 // Manda pra todos os aparelhos de cada perfil. Remove inscrições que expiraram.
-export async function enviarPara(perfilIds: string[], msg: Aviso | ((perfilId: string) => Aviso)) {
-  if (!perfilIds.length) return 0;
-  vapid();
+export async function enviarPara(perfilIds: string[], msg: Aviso | ((perfilId: string) => Aviso)): Promise<Resultado> {
+  const r: Resultado = { pessoas: new Set(perfilIds).size, aparelhos: 0, enviados: 0, erros: [] };
+  if (!perfilIds.length) return r;
+  try {
+    vapid();
+  } catch (e) {
+    r.erros.push(`chave VAPID inválida: ${(e as Error).message}`);
+    return r;
+  }
   const sb = sbAdmin();
-  const { data: subs } = await sb.from("push_inscricoes").select("id,perfil_id,endpoint,p256dh,auth").in("perfil_id", [...new Set(perfilIds)]);
+  const { data: subs, error } = await sb.from("push_inscricoes").select("id,perfil_id,endpoint,p256dh,auth").in("perfil_id", [...new Set(perfilIds)]);
+  if (error) {
+    r.erros.push(`Supabase: ${error.message} (confira SUPABASE_SERVICE_ROLE_KEY)`);
+    return r;
+  }
+  r.aparelhos = subs?.length ?? 0;
   let enviados = 0;
   const mortos: string[] = [];
   await Promise.all(
@@ -42,13 +59,18 @@ export async function enviarPara(perfilIds: string[], msg: Aviso | ((perfilId: s
         );
         enviados++;
       } catch (e) {
-        const code = (e as { statusCode?: number }).statusCode;
-        if (code === 404 || code === 410) mortos.push(s.id);
+        const err = e as { statusCode?: number; body?: string; message?: string };
+        if (err.statusCode === 404 || err.statusCode === 410) mortos.push(s.id);
+        else r.erros.push(`envio ${err.statusCode ?? ""}: ${(err.body || err.message || "").slice(0, 120)}`);
       }
     }),
   );
-  if (mortos.length) await sb.from("push_inscricoes").delete().in("id", mortos);
-  return enviados;
+  if (mortos.length) {
+    await sb.from("push_inscricoes").delete().in("id", mortos);
+    r.erros.push(`${mortos.length} aparelho(s) com inscrição vencida foram removidos (precisam ativar de novo)`);
+  }
+  r.enviados = enviados;
+  return r;
 }
 
 // Descobre quem chamou a rota a partir do token de login do app
@@ -56,7 +78,8 @@ export async function quemChamou(req: Request) {
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
   if (!token) return null;
   const sb = sbAdmin();
-  const { data } = await sb.auth.getUser(token);
+  const { data, error } = await sb.auth.getUser(token);
+  if (error) console.error("quemChamou", error.message);
   if (!data.user) return null;
   const { data: perfil } = await sb.from("perfis").select("id,nome,papel,ativo").eq("user_id", data.user.id).maybeSingle();
   return perfil?.ativo ? (perfil as { id: string; nome: string; papel: string; ativo: boolean }) : null;

@@ -1,4 +1,4 @@
-import { dia, enviarPara, hora, quemChamou, sbAdmin, servidorConfigurado } from "@/lib/servidor";
+import { dia, enviarPara, hora, quemChamou, sbAdmin, servidorConfigurado, variaveisFaltando } from "@/lib/servidor";
 
 type Corpo =
   | { tipo: "escala"; escalaIds: string[] }
@@ -14,15 +14,16 @@ type LinhaEscala = {
 };
 
 export async function POST(req: Request) {
-  if (!servidorConfigurado) return Response.json({ ok: false, motivo: "faltam variáveis na Vercel" }, { status: 503 });
+  if (!servidorConfigurado)
+    return Response.json({ ok: false, motivo: `Faltam variáveis na Vercel: ${variaveisFaltando().join(", ")}` }, { status: 503 });
   const eu = await quemChamou(req);
-  if (!eu) return Response.json({ ok: false }, { status: 401 });
+  if (!eu) return Response.json({ ok: false, motivo: "Não consegui identificar seu login (confira SUPABASE_SERVICE_ROLE_KEY)" }, { status: 401 });
   const corpo = (await req.json()) as Corpo;
   const sb = sbAdmin();
 
   if (corpo.tipo === "teste") {
-    const n = await enviarPara([eu.id], { titulo: "Notificações ativadas ✓", texto: "Você vai receber avisos da escala por aqui.", url: "/perfil" });
-    return Response.json({ ok: true, enviados: n });
+    const res = await enviarPara([eu.id], { titulo: "Notificações ativadas ✓", texto: "Você vai receber avisos da escala por aqui.", url: "/perfil" });
+    return Response.json({ ok: true, ...res });
   }
 
   if (corpo.tipo === "escala") {
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
       porPessoa.set(l.perfil_id, [...(porPessoa.get(l.perfil_id) ?? []), l]);
     }
     for (const lista of porPessoa.values()) lista.sort((a, b) => a.cultos!.inicio.localeCompare(b.cultos!.inicio));
-    const n = await enviarPara([...porPessoa.keys()], (pid) => {
+    const res = await enviarPara([...porPessoa.keys()], (pid) => {
       const l = porPessoa.get(pid)!;
       if (l.length === 1) {
         const c = l[0].cultos!;
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
       const primeiros = l.slice(0, 3).map((x) => `${dia(x.cultos!.inicio).split(",")[1]?.trim() ?? ""} ${x.postos?.nome}`).join(", ");
       return { titulo: `Você foi escalado em ${l.length} cultos`, texto: `${primeiros}${l.length > 3 ? "…" : ""}. Confirma no app.`, url: "/escala" };
     });
-    return Response.json({ ok: true, enviados: n });
+    return Response.json({ ok: true, ...res });
   }
 
   // Trabalho da semana: só o responsável
@@ -54,8 +55,8 @@ export async function POST(req: Request) {
     const { data: t } = await sb.from("trabalhos").select("titulo,prazo,responsavel_id").eq("id", corpo.id).maybeSingle();
     if (!t?.responsavel_id) return Response.json({ ok: true, enviados: 0 });
     const prazo = t.prazo ? ` Prazo: ${t.prazo.split("-").reverse().slice(0, 2).join("/")}.` : "";
-    const n = await enviarPara([t.responsavel_id], { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
-    return Response.json({ ok: true, enviados: n });
+    const res = await enviarPara([t.responsavel_id], { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
+    return Response.json({ ok: true, ...res });
   }
 
   // Avisos e uploads: todo mundo da equipe, menos quem fez
@@ -67,19 +68,19 @@ export async function POST(req: Request) {
     if (eu.papel !== "admin") return Response.json({ ok: false }, { status: 403 });
     const { data: a } = await sb.from("avisos").select("titulo,texto").eq("id", corpo.id).maybeSingle();
     if (!a) return Response.json({ ok: false }, { status: 404 });
-    const n = await enviarPara(todos, { titulo: `📢 ${a.titulo}`, texto: (a.texto ?? "").slice(0, 140) || "Novo aviso da mídia.", url: "/avisos" });
-    return Response.json({ ok: true, enviados: n });
+    const res = await enviarPara(todos, { titulo: `📢 ${a.titulo}`, texto: (a.texto ?? "").slice(0, 140) || "Novo aviso da mídia.", url: "/avisos" });
+    return Response.json({ ok: true, ...res });
   }
 
   if (corpo.tipo === "arte" || corpo.tipo === "midia") {
     const q = Math.max(1, Math.min(99, Number(corpo.quantidade) || 1));
     const arte = corpo.tipo === "arte";
-    const n = await enviarPara(todos, {
+    const res = await enviarPara(todos, {
       titulo: arte ? "🎨 Arte nova" : "📷 Mídia nova",
       texto: `${quem} subiu ${q} arquivo(s) em ${arte ? "Artes da semana" : "Imagens e vídeos"}.`,
       url: arte ? "/artes" : "/midia",
     });
-    return Response.json({ ok: true, enviados: n });
+    return Response.json({ ok: true, ...res });
   }
 
   return Response.json({ ok: false }, { status: 400 });

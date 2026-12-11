@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ativarPush, desativarPush, estadoPush, notificar, type EstadoPush } from "@/lib/push";
+import { ativarPush, desativarPush, estadoPush, notificar, resumoEnvio, type EstadoPush } from "@/lib/push";
 
 export function Notificacoes({ perfilId }: { perfilId: string }) {
   const [estado, setEstado] = useState<EstadoPush | null>(null);
@@ -20,8 +20,8 @@ export function Notificacoes({ perfilId }: { perfilId: string }) {
     setEstado(await estadoPush());
     setOcupado(false);
     if (ok) {
-      await notificar({ tipo: "teste" });
-      setMsg("Pronto! Mandamos uma notificação de teste.");
+      const r = await notificar({ tipo: "teste" });
+      setMsg(r.ok && r.enviados ? "Pronto! Mandamos uma notificação de teste pra este aparelho." : resumoEnvio(r, "seus"));
     } else setMsg("Não deu pra ativar. Se você negou a permissão, libera nos ajustes do celular.");
   }
 
@@ -40,7 +40,11 @@ export function Notificacoes({ perfilId }: { perfilId: string }) {
         <>
           <p>✅ Notificações ativadas neste aparelho. Você recebe quando for escalado, o lembrete na véspera, avisos e artes novas.</p>
           <div className="flex gap-2">
-            <button className="btn-sec !py-2" disabled={ocupado} onClick={async () => { await notificar({ tipo: "teste" }); setMsg("Teste enviado."); }}>Enviar teste</button>
+            <button className="btn-sec !py-2" disabled={ocupado} onClick={async () => {
+              setMsg("Enviando…");
+              const r = await notificar({ tipo: "teste" });
+              setMsg(r.ok && r.enviados ? `Teste enviado pra ${r.enviados} aparelho(s) seu(s). Se não chegou, confira se o celular não está no modo Foco/Não perturbe.` : resumoEnvio(r, "seus"));
+            }}>Enviar teste</button>
             <button className="btn-sec !py-2" disabled={ocupado} onClick={desligar}>Desativar</button>
           </div>
         </>
