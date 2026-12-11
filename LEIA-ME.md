@@ -60,6 +60,6 @@ npm run dev
 - [x] 1. Base: login com e-mail e senha, membros, instalação no celular, telas base, banco completo
 - [x] 2. Escala e agenda (montar escala, confirmar presença, eventos extras)
 - [ ] 3. Notificações (escalado, lembrete na véspera, avisos)
-- [ ] 4. Avisos e trabalhos semanais (cadastro pelo admin)
+- [x] 4. Avisos e trabalhos semanais (cadastro pelo admin)
 - [x] 5. Artes da semana e galeria de imagens e vídeos (upload liberado pra toda a equipe)
 - [ ] 6. Teste com a equipe

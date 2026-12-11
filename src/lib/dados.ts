@@ -68,3 +68,27 @@ export const STATUS_ROTULO: Record<StatusEscala, string> = {
   confirmado: "Confirmado",
   recusado: "Não pode",
 };
+
+export type Trabalho = {
+  id: string;
+  titulo: string;
+  descricao: string | null;
+  responsavel_id: string | null;
+  prazo: string | null;
+  status: "a_fazer" | "feito";
+  criado_em: string;
+};
+
+export const fmtPrazo = (d: string) => {
+  const [y, m, dia] = d.split("-").map(Number);
+  const dt = new Date(y, m - 1, dia);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const diff = Math.round((dt.getTime() - hoje.getTime()) / 86400000);
+  const s = `${String(dia).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+  if (diff === 0) return `hoje (${s})`;
+  if (diff === 1) return `amanhã (${s})`;
+  if (diff < 0) return `${s} · atrasado`;
+  return s;
+};
+

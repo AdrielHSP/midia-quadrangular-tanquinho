@@ -6,11 +6,19 @@ import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import type { Perfil } from "@/lib/supabase";
 import { formatarDia, formatarHora, proximoCulto } from "@/lib/cultos";
-import { buscarCultos, buscarEquipe, buscarPostos, garantirCultos, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
+import { buscarCultos, buscarEquipe, buscarPostos, fmtPrazo, garantirCultos, nomeDe, type Trabalho, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
 import { BotoesResposta, CartaoCulto } from "@/components/Escala";
 
 type Aviso = { id: string; titulo: string; texto: string | null; fixado: boolean; criado_em: string };
-type Trabalho = { id: string; titulo: string; prazo: string | null; status: string; responsavel_id: string | null };
+
+function Cabecalho({ titulo, href, admin }: { titulo: string; href: string; admin: boolean }) {
+  return (
+    <div className="mb-2 mt-5 flex items-center justify-between">
+      <h2 className="text-sm font-medium text-[var(--mut)]">{titulo}</h2>
+      <Link href={href} className="text-sm font-medium text-[var(--acc-txt)]">{admin ? "Gerenciar →" : "Ver todos →"}</Link>
+    </div>
+  );
+}
 
 export default function Inicio() {
   const { perfil } = useAuth();
@@ -44,7 +52,7 @@ export default function Inicio() {
     setFixo(proximoCulto());
     supabase.from("avisos").select("*").order("fixado", { ascending: false }).order("criado_em", { ascending: false }).limit(5)
       .then(({ data }) => setAvisos((data as Aviso[]) ?? []));
-    supabase.from("trabalhos").select("id,titulo,prazo,status,responsavel_id").eq("status", "a_fazer").order("prazo").limit(5)
+    supabase.from("trabalhos").select("*").eq("status", "a_fazer").order("prazo").limit(5)
       .then(({ data }) => setTrabalhos((data as Trabalho[]) ?? []));
   }, []);
 
@@ -82,29 +90,32 @@ export default function Inicio() {
         </div>
       )}
 
-      <h2 className="titulo-secao">Avisos</h2>
+      <Cabecalho titulo="Avisos" href="/avisos" admin={perfil?.papel === "admin"} />
       {avisos === null ? null : avisos.length === 0 ? (
         <div className="card text-sm text-[var(--mut)]">Nenhum aviso por enquanto.</div>
       ) : (
         <ul className="flex flex-col gap-2">
           {avisos.map((a) => (
             <li key={a.id} className="card border-l-4 border-[var(--acc)]">
-              <div className="font-medium">{a.titulo}</div>
+              <div className="font-medium">{a.fixado && "📌 "}{a.titulo}</div>
               {a.texto && <div className="mt-1 whitespace-pre-line text-sm text-[var(--mut)]">{a.texto}</div>}
             </li>
           ))}
         </ul>
       )}
 
-      <h2 className="titulo-secao">Trabalhos da semana</h2>
+      <Cabecalho titulo="Trabalhos da semana" href="/trabalhos" admin={perfil?.papel === "admin"} />
       {trabalhos === null ? null : trabalhos.length === 0 ? (
         <div className="card text-sm text-[var(--mut)]">Nenhum trabalho pendente.</div>
       ) : (
         <ul className="flex flex-col gap-2">
           {trabalhos.map((t) => (
             <li key={t.id} className="card flex items-center justify-between">
-              <span>{t.titulo}</span>
-              {t.prazo && <span className="text-xs text-[var(--mut)]">até {t.prazo.split("-").reverse().slice(0, 2).join("/")}</span>}
+              <span className="min-w-0">
+                <span className="block truncate">{t.titulo}</span>
+                <span className="text-xs text-[var(--mut)]">{nomeDe(equipe, t.responsavel_id) ?? "Sem responsável"}{t.responsavel_id === perfil?.id && " (você)"}</span>
+              </span>
+              {t.prazo && <span className="shrink-0 text-xs text-[var(--mut)]">{fmtPrazo(t.prazo)}</span>}
             </li>
           ))}
         </ul>

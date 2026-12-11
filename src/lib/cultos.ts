@@ -7,7 +7,9 @@ export function cultosEntre(inicio: Date, dias: number): CultoFixo[] {
   const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
   for (let i = 0; i < dias; i++, d.setDate(d.getDate() + 1)) {
     const dow = d.getDay();
-    const em = (h: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0);
+    // horário de Brasília (-03:00), independente do fuso do aparelho
+    const em = (h: number) =>
+      new Date(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(h).padStart(2, "0")}:00:00-03:00`);
     if (dow === 3) lista.push({ data: em(19), titulo: "Culto de quarta", tipo: "quarta" });
     if (dow === 0) {
       if (d.getDate() >= 8 && d.getDate() <= 14) lista.push({ data: em(8), titulo: "Santa Ceia", tipo: "santa_ceia" });
