@@ -16,8 +16,8 @@ type LinhaEscala = {
 export async function POST(req: Request) {
   if (!servidorConfigurado)
     return Response.json({ ok: false, motivo: `Faltam variáveis na Vercel: ${variaveisFaltando().join(", ")}` }, { status: 503 });
-  const eu = await quemChamou(req);
-  if (!eu) return Response.json({ ok: false, motivo: "Não consegui identificar seu login (confira SUPABASE_SERVICE_ROLE_KEY)" }, { status: 401 });
+  const { perfil: eu, motivo } = await quemChamou(req);
+  if (!eu) return Response.json({ ok: false, motivo }, { status: 401 });
   const corpo = (await req.json()) as Corpo;
   const sb = sbAdmin();
 

@@ -73,17 +73,23 @@ export async function enviarPara(perfilIds: string[], msg: Aviso | ((perfilId: s
   return r;
 }
 
-// Descobre quem chamou a rota a partir do token de login do app
-export async function quemChamou(req: Request) {
+// Descobre quem chamou a rota a partir do token de login do app.
+// O login é validado com a chave pública (funciona com chave nova sb_... ou antiga eyJ...);
+// a chave secreta só é usada pra ler o perfil e mandar as notificações.
+export async function quemChamou(req: Request): Promise<{ perfil: Perfil | null; motivo?: string }> {
   const token = req.headers.get("authorization")?.replace(/^Bearer /i, "");
-  if (!token) return null;
-  const sb = sbAdmin();
-  const { data, error } = await sb.auth.getUser(token);
-  if (error) console.error("quemChamou", error.message);
-  if (!data.user) return null;
-  const { data: perfil } = await sb.from("perfis").select("id,nome,papel,ativo").eq("user_id", data.user.id).maybeSingle();
-  return perfil?.ativo ? (perfil as { id: string; nome: string; papel: string; ativo: boolean }) : null;
+  if (!token) return { perfil: null, motivo: "sem login" };
+  const publico = createClient(URL_SB, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await publico.auth.getUser(token);
+  if (!data.user) return { perfil: null, motivo: `login não validado (${error?.message ?? "sem usuário"}). Saia e entre de novo no app.` };
+  const { data: perfil, error: e2 } = await sbAdmin().from("perfis").select("id,nome,papel,ativo").eq("user_id", data.user.id).maybeSingle();
+  if (e2) return { perfil: null, motivo: `chave secreta do Supabase recusada (${e2.message}). Confira SUPABASE_SERVICE_ROLE_KEY na Vercel.` };
+  if (!perfil?.ativo) return { perfil: null, motivo: "perfil não encontrado ou não liberado" };
+  return { perfil: perfil as Perfil };
 }
+type Perfil = { id: string; nome: string; papel: string; ativo: boolean };
 
 const fDia = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 const fHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
