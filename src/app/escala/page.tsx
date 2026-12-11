@@ -33,6 +33,7 @@ export default function EscalaPage() {
   const [equipe, setEquipe] = useState<Perfil[]>([]);
   const [montar, setMontar] = useState(false);
   const [novo, setNovo] = useState(false);
+  const [campanha, setCampanha] = useState(false);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -162,6 +163,49 @@ export default function EscalaPage() {
     carregar();
   }
 
+  // Campanha: um culto por dia entre as datas, no mesmo horário. Se já existe culto
+  // naquele dia e hora (quarta/domingo), ele só ganha o nome da campanha, sem duplicar.
+  async function criarCampanha(ev: React.FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    setErro("");
+    setAviso("");
+    const f = new FormData(ev.currentTarget);
+    const nome = String(f.get("nome")).trim();
+    const ini = String(f.get("inicio"));
+    const fim = String(f.get("fim"));
+    const hora = String(f.get("hora"));
+    const dias: string[] = [];
+    for (let d = new Date(`${ini}T12:00:00`); d <= new Date(`${fim}T12:00:00`); d.setDate(d.getDate() + 1)) {
+      dias.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+    }
+    if (!dias.length || dias.length > 60) return setErro("Confere as datas (máximo de 60 dias).");
+    setOcupado(true);
+    // garante os cultos fixos dos meses da campanha antes, pra não duplicar depois
+    const meses = new Set(dias.map((d) => d.slice(0, 7)));
+    for (const m of meses) await garantirCultos(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1);
+    const inicios = dias.map((d) => montarInicio(d, hora));
+    const { data: existentes } = await supabase.from("cultos").select("id,inicio").in("inicio", inicios);
+    const porInicio = new Map((existentes ?? []).map((c) => [new Date(c.inicio).getTime(), c.id as string]));
+    let criados = 0, renomeados = 0, falhas = 0;
+    for (let i = 0; i < dias.length; i++) {
+      const titulo = `${nome} · dia ${i + 1}`;
+      const id = porInicio.get(new Date(inicios[i]).getTime());
+      const { error } = id
+        ? await supabase.from("cultos").update({ titulo }).eq("id", id)
+        : await supabase.from("cultos").insert({ titulo, inicio: inicios[i], tipo: "especial" });
+      if (error) falhas++;
+      else if (id) renomeados++;
+      else criados++;
+    }
+    setOcupado(false);
+    setCampanha(false);
+    setAviso(`Campanha "${nome}": ${criados} culto(s) novo(s)${renomeados ? ` e ${renomeados} culto(s) fixo(s) que já caíam nesses dias` : ""}.${falhas ? ` ${falhas} falharam.` : ""}`);
+    const [a, m] = ini.split("-").map(Number);
+    setAno(a);
+    setMes(m - 1);
+    carregar();
+  }
+
   const vazios = (cultos ?? []).reduce((n, c) => n + postos.length - c.escalas.filter((e) => e.perfil_id).length, 0);
 
   return (
@@ -235,6 +279,29 @@ export default function EscalaPage() {
             </form>
           ) : (
             <button className="btn-sec w-full" onClick={() => setNovo(true)}>+ Culto especial</button>
+          )}
+          {campanha ? (
+            <form onSubmit={criarCampanha} className="card flex flex-col gap-3">
+              <div className="font-medium">Nova campanha (um culto por dia)</div>
+              <input name="nome" required className="campo" placeholder="Nome (ex.: Campanha 12 dias)" />
+              <div className="flex gap-2">
+                <label className="flex flex-1 flex-col gap-1 text-sm text-[var(--mut)]">De
+                  <input name="inicio" type="date" required className="campo" />
+                </label>
+                <label className="flex flex-1 flex-col gap-1 text-sm text-[var(--mut)]">Até
+                  <input name="fim" type="date" required className="campo" />
+                </label>
+              </div>
+              <label className="flex flex-col gap-1 text-sm text-[var(--mut)]">Horário
+                <input name="hora" type="time" required className="campo" defaultValue="19:00" />
+              </label>
+              <div className="flex gap-2">
+                <button className="btn" disabled={ocupado}>{ocupado ? "Criando..." : "Criar cultos"}</button>
+                <button type="button" className="btn-sec" onClick={() => setCampanha(false)}>Cancelar</button>
+              </div>
+            </form>
+          ) : (
+            <button className="btn-sec w-full" onClick={() => setCampanha(true)}>+ Campanha (vários dias seguidos)</button>
           )}
           <p className="mt-1 text-sm text-[var(--mut)]">
             Escolha quem vai em cada posto. O &quot;Repetir&quot; copia quem estava na 1ª quarta, 2º domingo etc. do mês anterior, só nos postos vazios.
