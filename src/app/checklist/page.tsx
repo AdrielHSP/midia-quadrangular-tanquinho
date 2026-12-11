@@ -23,6 +23,7 @@ export default function ChecklistPage() {
   const [equipe, setEquipe] = useState<Perfil[]>([]);
   const [editar, setEditar] = useState(false);
   const [msg, setMsg] = useState("");
+  const [erroTopo, setErroTopo] = useState("");
 
   // cultos de 10 dias atrás até 10 dias à frente; escolhe o de hoje/mais recente
   const carregarBase = useCallback(async () => {
@@ -58,14 +59,18 @@ export default function ChecklistPage() {
 
   async function alternar(item: Item) {
     const m = marcas.find((x) => x.item_id === item.id);
-    if (m) await supabase.from("checklist_marcas").delete().eq("id", m.id);
-    else await supabase.from("checklist_marcas").insert({ culto_id: cultoId, item_id: item.id, perfil_id: perfil!.id });
+    const { error } = m
+      ? await supabase.from("checklist_marcas").delete().eq("id", m.id)
+      : await supabase.from("checklist_marcas").insert({ culto_id: cultoId, item_id: item.id, perfil_id: perfil!.id });
+    setErroTopo(error ? `Não deu pra marcar (${error.message}).` : "");
     carregarMarcas();
   }
 
   async function registrarPilhas(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
-    const f = new FormData(ev.currentTarget);
+    const form = ev.currentTarget; // guardar antes do await (o React limpa o evento depois)
+    const f = new FormData(form);
+    setMsg("Salvando…");
     const { error } = await supabase.from("pilhas_registros").insert({
       culto_id: cultoId || null,
       carregadas: Number(f.get("carregadas")),
@@ -73,8 +78,14 @@ export default function ChecklistPage() {
       observacao: String(f.get("obs") || "").trim() || null,
       perfil_id: perfil!.id,
     });
-    setMsg(error ? "Não deu pra salvar a contagem." : "Contagem salva! Ela aparece no Início pro próximo culto.");
-    if (!error) ev.currentTarget.reset();
+    setMsg(
+      error
+        ? /relation|does not exist|schema cache/i.test(error.message)
+          ? "Falta atualizar o banco: rode o schema.sql de novo no Supabase."
+          : `Não deu pra salvar a contagem (${error.message}).`
+        : "Contagem salva! Ela aparece no Início pro próximo culto.",
+    );
+    if (!error) form.reset();
     carregarBase();
   }
 
@@ -86,11 +97,13 @@ export default function ChecklistPage() {
 
   async function novoItem(ev: React.FormEvent<HTMLFormElement>) {
     ev.preventDefault();
-    const f = new FormData(ev.currentTarget);
+    const form = ev.currentTarget;
+    const f = new FormData(form);
     const momento = String(f.get("momento")) as Item["momento"];
     const ordem = Math.max(0, ...itens.filter((i) => i.momento === momento).map((i) => i.ordem)) + 1;
-    await supabase.from("checklist_itens").insert({ texto: String(f.get("texto")).trim(), momento, ordem });
-    ev.currentTarget.reset();
+    const { error } = await supabase.from("checklist_itens").insert({ texto: String(f.get("texto")).trim(), momento, ordem });
+    setErroTopo(error ? `Não deu pra adicionar o item (${error.message}).` : "");
+    if (!error) form.reset();
     carregarBase();
   }
 
@@ -182,6 +195,7 @@ export default function ChecklistPage() {
         </form>
       )}
 
+      {erroTopo && <p className="mt-3 text-sm text-red-600 dark:text-red-300">{erroTopo}</p>}
       {secao("antes", "Antes do culto")}
       {secao("depois", "Depois do culto")}
 
