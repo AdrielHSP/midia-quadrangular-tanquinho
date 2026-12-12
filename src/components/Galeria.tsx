@@ -32,6 +32,42 @@ type Config = {
 
 const LIMITE_MB = 50;
 
+// Teste Drive: vídeo vai pro Google Drive da mídia e aqui fica "drive:<id>".
+const DRIVE = "drive:";
+const doDrive = (arquivo: string) => (arquivo.startsWith(DRIVE) ? arquivo.slice(DRIVE.length) : null);
+const driveMiniatura = (id: string) => `https://drive.google.com/thumbnail?id=${id}&sz=w400`;
+const drivePlayer = (id: string) => `https://drive.google.com/file/d/${id}/preview`;
+const driveBaixar = (id: string) => `https://drive.google.com/uc?export=download&id=${id}`;
+
+async function chamarDrive(corpo: Record<string, unknown>) {
+  const { data } = await supabase.auth.getSession();
+  const r = await fetch("/api/drive", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    body: JSON.stringify(corpo),
+  });
+  return { status: r.status, ...((await r.json().catch(() => ({}))) as { ok?: boolean; motivo?: string; url?: string }) };
+}
+
+// Manda o vídeo direto do celular pro Google (com progresso). Devolve o id do arquivo no Drive.
+function subirNoDrive(url: string, f: File, progresso: (p: number) => void) {
+  return new Promise<string>((ok, falha) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", url);
+    x.setRequestHeader("content-type", f.type || "video/mp4");
+    x.upload.onprogress = (e) => e.lengthComputable && progresso(e.loaded / e.total);
+    x.onload = () => {
+      try {
+        const id = (JSON.parse(x.responseText) as { id?: string }).id;
+        if (x.status < 300 && id) return ok(id);
+      } catch {}
+      falha(new Error(`Drive respondeu ${x.status}`));
+    };
+    x.onerror = () => falha(new Error("caiu a conexão no envio pro Drive"));
+    x.send(f);
+  });
+}
+
 // Reduz fotos grandes antes de subir (economiza espaço e dados). Vídeo sobe como está.
 async function comprimirFoto(f: File): Promise<Blob> {
   if (!f.type.startsWith("image/") || f.type === "image/gif" || f.size < 800 * 1024) return f;
@@ -74,9 +110,10 @@ export function Galeria(cfg: Config) {
     q = cfg.campoData ? q.order(cfg.campoData, { ascending: false, nullsFirst: false }) : q;
     const { data: linhas } = await q.order("criado_em", { ascending: false }).limit(120);
     const lista = ((linhas as unknown as Item[]) ?? []).map((i) => ({ ...i, data: i.data ?? null }));
-    if (lista.length) {
-      const { data: urls } = await supabase.storage.from(cfg.bucket).createSignedUrls(lista.map((i) => i.arquivo), 3600);
-      urls?.forEach((u, k) => (lista[k].url = u.signedUrl ?? undefined));
+    const noSupabase = lista.filter((i) => !doDrive(i.arquivo));
+    if (noSupabase.length) {
+      const { data: urls } = await supabase.storage.from(cfg.bucket).createSignedUrls(noSupabase.map((i) => i.arquivo), 3600);
+      urls?.forEach((u, k) => (noSupabase[k].url = u.signedUrl ?? undefined));
     }
     setItens(lista);
     setEquipe(await buscarEquipe());
@@ -95,9 +132,8 @@ export function Galeria(cfg: Config) {
   function escolher(e: React.ChangeEvent<HTMLInputElement>) {
     setErro("");
     const fs = Array.from(e.target.files ?? []);
-    const grandes = fs.filter((f) => f.type.startsWith("video/") && f.size > LIMITE_MB * 1024 * 1024);
-    if (grandes.length) setErro(`Vídeo com mais de ${LIMITE_MB} MB não sobe no plano grátis. Corta ou exporta em qualidade menor.`);
-    setArquivos(fs.filter((f) => !grandes.includes(f)));
+    // Vídeo vai pro Drive (sem limite de 50 MB). Se o Drive não estiver configurado, o envio avisa.
+    setArquivos(fs);
     if (fs.length) setForm(true);
   }
 
@@ -106,19 +142,48 @@ export function Galeria(cfg: Config) {
     if (!arquivos.length) return;
     setErro("");
     let falhas = 0;
+    const avisos: string[] = [];
     for (let i = 0; i < arquivos.length; i++) {
       const f = arquivos[i];
-      setEnviando(`Enviando ${i + 1} de ${arquivos.length}...`);
+      const rotulo = `Enviando ${i + 1} de ${arquivos.length}`;
+      setEnviando(`${rotulo}...`);
       const video = f.type.startsWith("video/");
-      const corpo = video ? f : await comprimirFoto(f);
-      const ext = video ? (f.name.split(".").pop() || "mp4").toLowerCase() : corpo === f ? (f.name.split(".").pop() || "jpg").toLowerCase() : "jpg";
-      const caminho = `${perfil!.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const up = await supabase.storage.from(cfg.bucket).upload(caminho, corpo, {
-        contentType: video ? f.type || "video/mp4" : corpo === f ? f.type : "image/jpeg",
-      });
-      if (up.error) {
-        falhas++;
-        continue;
+      let caminho: string;
+      if (video) {
+        // Teste Drive: abre o envio no servidor e o celular manda o vídeo direto pro Google
+        const s = await chamarDrive({ acao: "sessao", nome: f.name, tipo: f.type || "video/mp4", tamanho: f.size });
+        if (!s.url) {
+          if (s.status === 503 && f.size <= LIMITE_MB * 1024 * 1024) {
+            caminho = ""; // Drive não configurado: vídeo pequeno ainda sobe no Supabase
+          } else {
+            falhas++;
+            avisos.push(s.motivo ?? `Drive indisponível (erro ${s.status})`);
+            continue;
+          }
+        } else {
+          try {
+            const id = await subirNoDrive(s.url, f, (p) => setEnviando(`${rotulo} · ${Math.round(p * 100)}%`));
+            const pub = await chamarDrive({ acao: "publicar", id });
+            if (!pub.ok) avisos.push(`vídeo subiu mas o link não foi liberado: ${pub.motivo ?? pub.status}`);
+            caminho = `${DRIVE}${id}`;
+          } catch (err) {
+            falhas++;
+            avisos.push((err as Error).message);
+            continue;
+          }
+        }
+      } else caminho = "";
+      if (!caminho) {
+        const corpo = video ? f : await comprimirFoto(f);
+        const ext = video ? (f.name.split(".").pop() || "mp4").toLowerCase() : corpo === f ? (f.name.split(".").pop() || "jpg").toLowerCase() : "jpg";
+        caminho = `${perfil!.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const up = await supabase.storage.from(cfg.bucket).upload(caminho, corpo, {
+          contentType: video ? f.type || "video/mp4" : corpo === f ? f.type : "image/jpeg",
+        });
+        if (up.error) {
+          falhas++;
+          continue;
+        }
       }
       const linha: Record<string, unknown> = {
         tipo: video ? "video" : "foto",
@@ -133,7 +198,7 @@ export function Galeria(cfg: Config) {
       const ins = await supabase.from(cfg.tabela).insert(linha).select("id").single();
       if (ins.error) {
         falhas++;
-        await supabase.storage.from(cfg.bucket).remove([caminho]);
+        if (!doDrive(caminho)) await supabase.storage.from(cfg.bucket).remove([caminho]);
       } else if (pedido) {
         // a arte do pedido chegou: marca como pronta
         await supabase.from("pedidos_arte").update({ status: "pronta", arte_id: ins.data.id, responsavel_id: pedido.responsavel_id ?? perfil!.id }).eq("id", pedido.id);
@@ -142,7 +207,8 @@ export function Galeria(cfg: Config) {
     setEnviando("");
     const ok = arquivos.length - falhas;
     if (ok > 0) notificar({ tipo: cfg.tabela === "artes" ? "arte" : "midia", quantidade: ok });
-    if (falhas) setErro(`${falhas} arquivo(s) não subiram. Confere a internet e tenta de novo.`);
+    if (falhas || avisos.length)
+      setErro([falhas ? `${falhas} arquivo(s) não subiram. Confere a internet e tenta de novo.` : "", ...new Set(avisos)].filter(Boolean).join(" "));
     setArquivos([]);
     setTexto("");
     setPedidoId("");
@@ -153,7 +219,11 @@ export function Galeria(cfg: Config) {
 
   async function apagar(i: Item) {
     if (!confirm("Apagar esse arquivo?")) return;
-    await supabase.storage.from(cfg.bucket).remove([i.arquivo]);
+    const d = doDrive(i.arquivo);
+    if (d) {
+      const r = await chamarDrive({ acao: "apagar", id: d });
+      if (!r.ok) return alert(`Não consegui apagar do Drive: ${r.motivo ?? r.status}`);
+    } else await supabase.storage.from(cfg.bucket).remove([i.arquivo]);
     await supabase.from(cfg.tabela).delete().eq("id", i.id);
     setAberto(null);
     carregar();
@@ -217,6 +287,11 @@ export function Galeria(cfg: Config) {
                 {i.url && i.tipo === "video" && (
                   <video src={`${i.url}#t=0.1`} preload="metadata" muted playsInline className="h-full w-full object-cover" />
                 )}
+                {doDrive(i.arquivo) && (
+                  // miniatura do Drive (pode levar uns minutos pra aparecer depois do envio)
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={driveMiniatura(doDrive(i.arquivo)!)} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full bg-black object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                )}
                 {i.tipo === "video" && (
                   <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 text-[10px] text-white">▶ vídeo</span>
                 )}
@@ -234,12 +309,18 @@ export function Galeria(cfg: Config) {
           <div className="flex items-center justify-between p-3" onClick={(e) => e.stopPropagation()}>
             <button className="px-2 py-1 text-sm" onClick={() => setAberto(null)}>✕ Fechar</button>
             <div className="flex gap-3 text-sm">
-              {aberto.url && <a href={`${aberto.url}&download=`} className="underline">Baixar</a>}
+              {doDrive(aberto.arquivo) ? (
+                <a href={driveBaixar(doDrive(aberto.arquivo)!)} target="_blank" rel="noreferrer" className="underline">Baixar</a>
+              ) : (
+                aberto.url && <a href={`${aberto.url}&download=`} className="underline">Baixar</a>
+              )}
               {podeApagar(aberto) && <button className="text-red-300 underline" onClick={() => apagar(aberto)}>Apagar</button>}
             </div>
           </div>
           <div className="flex flex-1 items-center justify-center overflow-hidden px-2" onClick={(e) => e.stopPropagation()}>
-            {aberto.tipo === "foto" ? (
+            {doDrive(aberto.arquivo) ? (
+              <iframe src={drivePlayer(doDrive(aberto.arquivo)!)} allow="autoplay; fullscreen" allowFullScreen className="aspect-video w-full max-h-full rounded bg-black" />
+            ) : aberto.tipo === "foto" ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={aberto.url} alt="" className="max-h-full max-w-full object-contain" />
             ) : (

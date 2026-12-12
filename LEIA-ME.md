@@ -41,6 +41,32 @@ update auth.users set encrypted_password = crypt('senha-provisoria', gen_salt('b
 ```
 Passe a senha provisória pra pessoa entrar.
 
+#### Vídeos pelo Google Drive (teste)
+Vídeo não passa mais pelo Supabase: o celular manda direto pro Google Drive da conta da mídia,
+o app libera "qualquer pessoa com o link pode ver" e guarda só o id do arquivo. Sem limite de 50 MB
+(o limite passa a ser o espaço da conta Google: 15 GB grátis). Fotos continuam no Supabase.
+Os vídeos ficam na pasta **App Mídia QT - vídeos** do Drive da mídia.
+
+Configurar uma vez (uns 15 minutos), logado na **conta Google da mídia**:
+1. https://console.cloud.google.com > crie um projeto (ex.: `Midia QT`).
+2. **APIs e serviços > Biblioteca** > procure **Google Drive API** > **Ativar**.
+3. **Google Auth Platform** (Tela de consentimento OAuth):
+   - Tipo **Externo**, nome do app `Mídia QT`, e-mail de suporte = e-mail da mídia.
+   - Em **Acesso a dados**, adicione o escopo `https://www.googleapis.com/auth/drive.file`.
+   - Em **Público-alvo**, clique em **Publicar app** (fica "Em produção"). Se ficar em "Teste", o acesso vence em 7 dias.
+4. **Clientes > Criar cliente** > tipo **Aplicativo da Web**. Em **URIs de redirecionamento autorizados** coloque
+   `https://developers.google.com/oauthplayground`. Copie o **ID do cliente** e a **Chave secreta**.
+5. Abra https://developers.google.com/oauthplayground:
+   - Engrenagem (canto direito) > marque **Use your own OAuth credentials** > cole o ID e a chave.
+   - No passo 1, digite `https://www.googleapis.com/auth/drive.file` no campo e clique **Authorize APIs**.
+     Entre com a conta da mídia. Se aparecer "O Google não verificou este app", clique **Avançado > Acessar Mídia QT**.
+   - No passo 2, clique **Exchange authorization code for tokens** e copie o **Refresh token**.
+6. Na Vercel, **Settings > Environment Variables**, marque **Production** e **Preview** e adicione:
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+   Depois faça **Redeploy**.
+
+Sem essas variáveis o app continua como antes (vídeo até 50 MB no Supabase).
+
 ### 2. Vercel (hospedagem)
 1. Suba esta pasta num repositório no GitHub (privado).
 2. Em https://vercel.com, entre com o GitHub, clique em **Add New > Project** e importe o repositório.
