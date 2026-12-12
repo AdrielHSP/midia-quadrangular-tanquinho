@@ -1,9 +1,11 @@
 import { dia, enviarPara, hora, quemChamou, sbAdmin, servidorConfigurado, variaveisFaltando } from "@/lib/servidor";
+import type { Trabalho } from "@/lib/dados";
+import { responsaveisDe } from "@/lib/trabalhos";
 
 type Corpo =
   | { tipo: "escala"; escalaIds: string[] }
   | { tipo: "aviso"; id: string }
-  | { tipo: "trabalho"; id: string }
+  | { tipo: "trabalho"; id: string; para?: string[] }
   | { tipo: "pedido"; id: string }
   | { tipo: "arte" | "midia"; quantidade: number }
   | { tipo: "teste" };
@@ -53,10 +55,13 @@ export async function POST(req: Request) {
   // Trabalho da semana: só o responsável
   if (corpo.tipo === "trabalho") {
     if (eu.papel !== "admin") return Response.json({ ok: false }, { status: 403 });
-    const { data: t } = await sb.from("trabalhos").select("titulo,prazo,responsavel_id").eq("id", corpo.id).maybeSingle();
-    if (!t?.responsavel_id) return Response.json({ ok: true, enviados: 0 });
+    const { data } = await sb.from("trabalhos").select("*").eq("id", corpo.id).maybeSingle();
+    const t = data as Trabalho | null;
+    // "para" limita aos responsáveis novos (na edição), mas nunca fora da lista do trabalho
+    const ids = t ? responsaveisDe(t).filter((id) => !corpo.para || corpo.para.includes(id)) : [];
+    if (!t || !ids.length) return Response.json({ ok: true, enviados: 0 });
     const prazo = t.prazo ? ` Prazo: ${t.prazo.split("-").reverse().slice(0, 2).join("/")}.` : "";
-    const res = await enviarPara([t.responsavel_id], { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
+    const res = await enviarPara(ids, { titulo: "📝 Trabalho pra você", texto: `${t.titulo}.${prazo}`, url: "/trabalhos" });
     return Response.json({ ok: true, ...res });
   }
 

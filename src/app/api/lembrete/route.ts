@@ -1,4 +1,6 @@
 import { enviarPara, hora, sbAdmin, servidorConfigurado } from "@/lib/servidor";
+import type { Trabalho } from "@/lib/dados";
+import { responsaveisDe } from "@/lib/trabalhos";
 
 type Linha = { perfil_id: string | null; status: string; cultos: { inicio: string; titulo: string } | null; postos: { nome: string } | null };
 
@@ -38,9 +40,10 @@ export async function GET(req: Request) {
   });
   // Trabalhos com prazo amanhã e ainda não feitos: lembra o responsável
   const amanhaSP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(inicioAmanha);
-  const { data: trabs } = await sb.from("trabalhos").select("titulo,responsavel_id").eq("status", "a_fazer").eq("prazo", amanhaSP);
+  const { data: trabs } = await sb.from("trabalhos").select("*").eq("status", "a_fazer").eq("prazo", amanhaSP);
   const porResp = new Map<string, string[]>();
-  for (const t of trabs ?? []) if (t.responsavel_id) porResp.set(t.responsavel_id, [...(porResp.get(t.responsavel_id) ?? []), t.titulo]);
+  for (const t of (trabs ?? []) as Trabalho[])
+    for (const pid of responsaveisDe(t)) porResp.set(pid, [...(porResp.get(pid) ?? []), t.titulo]);
   const nt = await enviarPara([...porResp.keys()], (pid) => {
     const l = porResp.get(pid)!;
     return { titulo: "📝 Prazo amanhã", texto: l.length === 1 ? l[0] : `${l.length} trabalhos: ${l.slice(0, 3).join(", ")}`, url: "/trabalhos" };
