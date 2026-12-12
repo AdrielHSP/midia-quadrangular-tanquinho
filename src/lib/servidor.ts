@@ -27,7 +27,8 @@ function vapid() {
   }
 }
 
-export type Aviso = { titulo: string; texto: string; url?: string };
+// tag: notificações com a mesma tag se substituem (não empilham)
+export type Aviso = { titulo: string; texto: string; url?: string; tag?: string };
 
 // Manda pra todos os aparelhos de cada perfil. Remove inscrições que expiraram.
 export async function enviarPara(perfilIds: string[], msg: Aviso | ((perfilId: string) => Aviso)): Promise<Resultado> {

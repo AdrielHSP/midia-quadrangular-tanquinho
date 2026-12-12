@@ -21,6 +21,11 @@ App web instalável (PWA) da equipe de mídia. Next.js + Supabase, hospedado na 
 #### Atualizar o banco depois de uma versão nova
 Quando o app mudar o banco, rode o `supabase/schema.sql` inteiro de novo no SQL Editor. Ele atualiza sem apagar nada.
 
+#### Chat da equipe (teste)
+Pra ligar o chat, rode também o `supabase/chat.sql` no SQL Editor (uma vez; pode repetir sem perder mensagens).
+Pra tirar o chat de vez: rode `supabase/chat-remover.sql` (apaga todas as mensagens) e remova a aba no código
+(linha "Chat" em `src/components/Shell.tsx` e as pastas `src/app/chat` e `src/app/api/chat`).
+
 #### Como funciona o acesso
 - Você (admin) cadastra nome e e-mail em Perfil > Gerenciar membros. A pessoa já aparece na escala na hora, mesmo antes de entrar no app.
 - Só entra no app quem foi cadastrado (ou liberado) pelo admin.

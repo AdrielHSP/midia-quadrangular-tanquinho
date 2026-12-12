@@ -24,6 +24,9 @@ export const IcArtes = ({ className }: P) => (
 export const IcMidia = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} {...base}><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="4" /></svg>
 );
+export const IcChat = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} {...base}><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.7A8 8 0 1 1 21 12z" /><path d="M8.5 10.5h7M8.5 13.5h4.5" /></svg>
+);
 export const IcPerfil = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} {...base}><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6" /></svg>
 );
