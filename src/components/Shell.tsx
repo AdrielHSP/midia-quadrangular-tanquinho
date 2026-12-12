@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabaseConfigurado } from "@/lib/supabase";
-import { IcAgenda, IcArtes, IcEscala, IcInicio, IcMidia, IcPerfil, Simbolo } from "@/components/Icones";
+import { IcAgenda, IcArtes, IcChat, IcEscala, IcInicio, IcMidia, IcPerfil, Simbolo } from "@/components/Icones";
 
 const ABAS = [
   { href: "/", rotulo: "Início", Icone: IcInicio },
@@ -13,6 +13,7 @@ const ABAS = [
   { href: "/agenda", rotulo: "Agenda", Icone: IcAgenda },
   { href: "/artes", rotulo: "Artes", Icone: IcArtes },
   { href: "/midia", rotulo: "Mídia", Icone: IcMidia },
+  { href: "/chat", rotulo: "Chat", Icone: IcChat }, // teste: pra tirar, apague esta linha e a pasta src/app/chat
 ];
 
 const PUBLICAS = ["/entrar", "/instalar"];
