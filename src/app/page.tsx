@@ -111,13 +111,15 @@ export default function Inicio() {
 
       <Cabecalho titulo="Avisos" href="/avisos" admin={perfil?.papel === "admin"} />
       {avisos === null ? null : avisos.length === 0 ? (
-        <div className="card text-sm text-[var(--mut)]">Nenhum aviso por enquanto.</div>
+        <Link href="/avisos" className="card card-toque block text-sm text-[var(--mut)]">Nenhum aviso por enquanto.</Link>
       ) : (
         <ul className="flex flex-col gap-2">
           {avisos.map((a) => (
-            <li key={a.id} className="card border-l-4 border-[var(--acc)]">
-              <div className="font-medium">{a.fixado && "📌 "}{a.titulo}</div>
-              {a.texto && <div className="mt-1 whitespace-pre-line text-sm text-[var(--mut)]">{a.texto}</div>}
+            <li key={a.id}>
+              <Link href="/avisos" aria-label={`Abrir avisos: ${a.titulo}`} className="card card-toque block border-l-4 border-[var(--acc)]">
+                <div className="font-medium">{a.fixado && "📌 "}{a.titulo}</div>
+                {a.texto && <div className="mt-1 whitespace-pre-line text-sm text-[var(--mut)]">{a.texto}</div>}
+              </Link>
             </li>
           ))}
         </ul>
@@ -125,16 +127,18 @@ export default function Inicio() {
 
       <Cabecalho titulo="Trabalhos da semana" href="/trabalhos" admin={perfil?.papel === "admin"} />
       {trabalhos === null ? null : trabalhos.length === 0 ? (
-        <div className="card text-sm text-[var(--mut)]">Nenhum trabalho pendente.</div>
+        <Link href="/trabalhos" className="card card-toque block text-sm text-[var(--mut)]">Nenhum trabalho pendente.</Link>
       ) : (
         <ul className="flex flex-col gap-2">
           {trabalhos.map((t) => (
-            <li key={t.id} className="card flex items-center justify-between">
-              <span className="min-w-0">
-                <span className="block truncate">{t.titulo}</span>
-                <span className="text-xs text-[var(--mut)]">{nomesResponsaveis(equipe, t, perfil?.id)}</span>
-              </span>
-              {t.prazo && <span className="shrink-0 text-xs text-[var(--mut)]">{fmtPrazo(t.prazo)}</span>}
+            <li key={t.id}>
+              <Link href="/trabalhos" aria-label={`Abrir trabalhos: ${t.titulo}`} className="card card-toque flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate">{t.titulo}</span>
+                  <span className="text-xs text-[var(--mut)]">{nomesResponsaveis(equipe, t, perfil?.id)}</span>
+                </span>
+                {t.prazo && <span className="shrink-0 text-xs text-[var(--mut)]">{fmtPrazo(t.prazo)}</span>}
+              </Link>
             </li>
           ))}
         </ul>
