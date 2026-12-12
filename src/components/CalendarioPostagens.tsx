@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { STATUS_PEDIDO, dataISO, type PedidoArte, type StatusPedido } from "@/lib/dados";
@@ -16,6 +17,13 @@ export function CalendarioPostagens({ meuId, admin }: { meuId: string; admin: bo
   const [semData, setSemData] = useState(0);
   const [dias, setDias] = useState<Date[]>([]);
   const [sel, setSel] = useState("");
+  const router = useRouter();
+
+  // Tocar em qualquer lugar do cartão abre os pedidos, menos nos botões (dias, "Marcar postada")
+  function abrirPedidos(ev: React.MouseEvent) {
+    if ((ev.target as HTMLElement).closest("button, a")) return;
+    router.push("/pedidos");
+  }
 
   const carregar = useCallback(async () => {
     const hoje = new Date();
@@ -63,7 +71,7 @@ export function CalendarioPostagens({ meuId, admin }: { meuId: string; admin: bo
         <h2 className="text-sm font-medium text-[var(--mut)]">Calendário de postagens</h2>
         <Link href="/pedidos" className="text-sm font-medium text-[var(--acc-txt)]">Pedidos →</Link>
       </div>
-      <div className="card !p-3">
+      <div className="card cursor-pointer !p-3 transition-shadow hover:shadow-md" onClick={abrirPedidos} title="Abrir pedidos de arte">
         <div className="-mx-1 flex gap-1 overflow-x-auto pb-1">
           {dias.map((d) => {
             const k = dataISO(d);
