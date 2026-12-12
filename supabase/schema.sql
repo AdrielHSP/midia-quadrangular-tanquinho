@@ -192,12 +192,45 @@ create table if not exists public.trabalhos (
   criado_em timestamptz not null default now()
 );
 
+-- Até 3 responsáveis por trabalho. responsavel_id fica como o 1º da lista (compatibilidade).
+alter table public.trabalhos add column if not exists responsaveis uuid[] not null default '{}';
+update public.trabalhos set responsaveis = array[responsavel_id]
+  where responsavel_id is not null and cardinality(responsaveis) = 0;
+alter table public.trabalhos drop constraint if exists trabalhos_max_3_responsaveis;
+alter table public.trabalhos add constraint trabalhos_max_3_responsaveis check (cardinality(responsaveis) <= 3);
+create index if not exists trabalhos_responsaveis_idx on public.trabalhos using gin (responsaveis);
+
+-- Tira repetidos/vazios da lista e mantém responsavel_id = 1º responsável
+create or replace function public.normalizar_responsaveis() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  -- versão antiga do app que só mexe em responsavel_id
+  if tg_op = 'INSERT' then
+    if cardinality(new.responsaveis) = 0 and new.responsavel_id is not null then
+      new.responsaveis := array[new.responsavel_id];
+    end if;
+  elsif new.responsavel_id is distinct from old.responsavel_id and new.responsaveis = old.responsaveis then
+    new.responsaveis := case when new.responsavel_id is null then '{}'::uuid[] else array[new.responsavel_id] end;
+  end if;
+  new.responsaveis := coalesce(array(
+    select u from unnest(new.responsaveis) with ordinality as t(u, i)
+    where u is not null group by u order by min(i)
+  ), '{}');
+  new.responsavel_id := new.responsaveis[1];
+  return new;
+end $$;
+
+drop trigger if exists trabalhos_responsaveis on public.trabalhos;
+create trigger trabalhos_responsaveis before insert or update on public.trabalhos
+  for each row execute function public.normalizar_responsaveis();
+
 -- Responsável só muda o status do próprio trabalho
 create or replace function public.proteger_trabalho() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if not is_admin() and (new.titulo <> old.titulo or new.descricao is distinct from old.descricao
-      or new.responsavel_id is distinct from old.responsavel_id or new.prazo is distinct from old.prazo) then
+      or new.responsavel_id is distinct from old.responsavel_id or new.responsaveis is distinct from old.responsaveis
+      or new.prazo is distinct from old.prazo) then
     raise exception 'Somente o admin pode editar o trabalho';
   end if;
   return new;
@@ -360,7 +393,7 @@ create policy escalas_confirmar on public.escalas for update
 create policy trabalhos_ver on public.trabalhos for select using (is_ativo());
 create policy trabalhos_admin on public.trabalhos for all using (is_admin()) with check (is_admin());
 create policy trabalhos_responsavel on public.trabalhos for update
-  using (responsavel_id = meu_perfil_id()) with check (responsavel_id = meu_perfil_id());
+  using (meu_perfil_id() = any(responsaveis)) with check (meu_perfil_id() = any(responsaveis));
 -- artes e mídias: todo mundo ativo sobe; apaga quem enviou ou o admin
 create policy artes_ver on public.artes for select using (is_ativo());
 create policy artes_subir on public.artes for insert with check (is_ativo() and enviado_por = meu_perfil_id());

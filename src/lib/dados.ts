@@ -1,4 +1,5 @@
 import { supabase, type Perfil } from "@/lib/supabase";
+import { responsaveisDe } from "@/lib/trabalhos";
 
 export type Posto = { id: number; nome: string; ordem: number };
 export type StatusEscala = "pendente" | "confirmado" | "recusado";
@@ -81,9 +82,17 @@ export type Trabalho = {
   titulo: string;
   descricao: string | null;
   responsavel_id: string | null;
+  responsaveis: string[] | null;
   prazo: string | null;
   status: "a_fazer" | "feito";
   criado_em: string;
+};
+
+// "Vitória, Adriel (você)" ou "Sem responsável"
+export const nomesResponsaveis = (equipe: Perfil[], t: Pick<Trabalho, "responsaveis" | "responsavel_id">, meuId?: string) => {
+  const ids = responsaveisDe(t);
+  if (!ids.length) return "Sem responsável";
+  return ids.map((id) => `${nomeDe(equipe, id)}${id === meuId ? " (você)" : ""}`).join(", ");
 };
 
 export const fmtPrazo = (d: string) => {

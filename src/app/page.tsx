@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import type { Perfil } from "@/lib/supabase";
 import { formatarDia, formatarHora, proximoCulto } from "@/lib/cultos";
-import { buscarCultos, buscarEquipe, buscarPostos, fmtPrazo, garantirCultos, nomeDe, type Trabalho, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
+import { buscarCultos, buscarEquipe, buscarPostos, fmtPrazo, garantirCultos, nomesResponsaveis, type Trabalho, type Culto, type Escala, type Posto, type StatusEscala } from "@/lib/dados";
 import { BotoesResposta, CartaoCulto } from "@/components/Escala";
 import { CalendarioPostagens } from "@/components/CalendarioPostagens";
 
@@ -132,7 +132,7 @@ export default function Inicio() {
             <li key={t.id} className="card flex items-center justify-between">
               <span className="min-w-0">
                 <span className="block truncate">{t.titulo}</span>
-                <span className="text-xs text-[var(--mut)]">{nomeDe(equipe, t.responsavel_id) ?? "Sem responsável"}{t.responsavel_id === perfil?.id && " (você)"}</span>
+                <span className="text-xs text-[var(--mut)]">{nomesResponsaveis(equipe, t, perfil?.id)}</span>
               </span>
               {t.prazo && <span className="shrink-0 text-xs text-[var(--mut)]">{fmtPrazo(t.prazo)}</span>}
             </li>
