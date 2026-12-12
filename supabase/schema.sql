@@ -364,7 +364,7 @@ alter table public.albuns enable row level security;
 
 -- (as regras do chat ficam no supabase/chat.sql e não são apagadas aqui)
 do $$ declare r record; begin
-  for r in select policyname, tablename from pg_policies where schemaname = 'public' and tablename <> 'chat_mensagens' loop
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' and tablename not in ('chat_mensagens', 'chat_leituras') loop
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;
 end $$;
