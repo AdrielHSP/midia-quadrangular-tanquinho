@@ -22,7 +22,7 @@ App web instalável (PWA) da equipe de mídia. Next.js + Supabase, hospedado na 
 Quando o app mudar o banco, rode o `supabase/schema.sql` inteiro de novo no SQL Editor. Ele atualiza sem apagar nada.
 
 #### Chat da equipe (teste)
-Pra ligar o chat, rode também o `supabase/chat.sql` no SQL Editor (uma vez; pode repetir sem perder mensagens).
+Pra ligar o chat, rode também o `supabase/chat.sql` e depois o `supabase/chat-leituras.sql` (quem visualizou, só o admin vê) no SQL Editor. Podem ser repetidos sem perder nada.
 Pra tirar o chat de vez: rode `supabase/chat-remover.sql` (apaga todas as mensagens) e remova a aba no código
 (linha "Chat" em `src/components/Shell.tsx` e as pastas `src/app/chat` e `src/app/api/chat`).
 

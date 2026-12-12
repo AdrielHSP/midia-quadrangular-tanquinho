@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/components/Auth";
 import { supabaseConfigurado } from "@/lib/supabase";
+import { ChatNaoLidas } from "@/components/ChatNaoLidas";
 import { IcAgenda, IcArtes, IcChat, IcEscala, IcInicio, IcMidia, IcPerfil, Simbolo } from "@/components/Icones";
 
 const ABAS = [
@@ -96,7 +97,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 href={href}
                 className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${ativa ? "font-semibold text-[var(--acc-txt)]" : "text-[var(--mut)]"}`}
               >
-                <Icone className="h-6 w-6" />
+                <span className="relative">
+                  <Icone className="h-6 w-6" />
+                  {href === "/chat" && <ChatNaoLidas perfilId={perfil.id} />}
+                </span>
                 {rotulo}
               </Link>
             );
