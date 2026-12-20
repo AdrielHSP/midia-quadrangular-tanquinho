@@ -200,6 +200,11 @@ alter table public.trabalhos drop constraint if exists trabalhos_max_3_responsav
 alter table public.trabalhos add constraint trabalhos_max_3_responsaveis check (cardinality(responsaveis) <= 3);
 create index if not exists trabalhos_responsaveis_idx on public.trabalhos using gin (responsaveis);
 
+-- Link opcional do trabalho (só http/https)
+alter table public.trabalhos add column if not exists link text;
+alter table public.trabalhos drop constraint if exists trabalhos_link_http;
+alter table public.trabalhos add constraint trabalhos_link_http check (link is null or link ~* '^https?://');
+
 -- Tira repetidos/vazios da lista e mantém responsavel_id = 1º responsável
 create or replace function public.normalizar_responsaveis() returns trigger
 language plpgsql set search_path = public as $$
@@ -230,7 +235,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if not is_admin() and (new.titulo <> old.titulo or new.descricao is distinct from old.descricao
       or new.responsavel_id is distinct from old.responsavel_id or new.responsaveis is distinct from old.responsaveis
-      or new.prazo is distinct from old.prazo) then
+      or new.prazo is distinct from old.prazo or new.link is distinct from old.link) then
     raise exception 'Somente o admin pode editar o trabalho';
   end if;
   return new;

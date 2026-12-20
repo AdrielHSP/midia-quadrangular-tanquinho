@@ -42,12 +42,14 @@ export default function TrabalhosPage() {
     const dados = {
       titulo: String(f.get("titulo")).trim(),
       descricao: String(f.get("descricao") || "").trim() || null,
+      link: normalizarLink(String(f.get("link") || "")),
       responsaveis: [...new Set(resp)],
       prazo: String(f.get("prazo") || "") || null,
     };
+    if (dados.link === undefined) return setErro("Esse link não parece válido. Cola o endereço completo (ex.: https://drive.google.com/...).");
     if (dados.responsaveis.length > MAX_RESPONSAVEIS) return setErro(`No máximo ${MAX_RESPONSAVEIS} responsáveis por trabalho.`);
     const falhou = (msg: string) =>
-      setErro(/responsaveis/i.test(msg) ? "Falta atualizar o banco: rode o supabase/schema.sql de novo no Supabase." : "Não deu pra salvar o trabalho.");
+      setErro(/responsaveis|link/i.test(msg) ? "Falta atualizar o banco: rode o supabase/schema.sql de novo no Supabase." : "Não deu pra salvar o trabalho.");
     if (editando === "novo") {
       const { data, error } = await supabase.from("trabalhos").insert(dados).select("id").single();
       if (error) return falhou(error.message);
@@ -98,6 +100,7 @@ export default function TrabalhosPage() {
           <div className="font-medium">{atual ? "Editar trabalho" : "Novo trabalho"}</div>
           <input name="titulo" required className="campo" placeholder="Obrigação (ex.: Editar vídeo do culto)" defaultValue={atual?.titulo} />
           <textarea name="descricao" rows={2} className="campo" placeholder="Detalhes (opcional)" defaultValue={atual?.descricao ?? ""} />
+          <input name="link" type="text" inputMode="url" autoComplete="off" className="campo" placeholder="Link (opcional, ex.: pasta do Drive, vídeo)" defaultValue={atual?.link ?? ""} />
           <div className="flex flex-col gap-2">
             <div className="text-sm text-[var(--mut)]">Responsáveis (até {MAX_RESPONSAVEIS})</div>
             {resp.length > 0 && (
@@ -163,6 +166,11 @@ export default function TrabalhosPage() {
                 <div className="min-w-0 flex-1">
                   <div className={`font-medium ${feito ? "text-[var(--mut)] line-through" : ""}`}>{t.titulo}</div>
                   {t.descricao && <div className="whitespace-pre-line text-sm text-[var(--mut)]">{t.descricao}</div>}
+                  {t.link && (
+                    <a href={t.link} target="_blank" rel="noopener noreferrer" className="mt-1 block truncate text-sm text-[var(--acc)] underline">
+                      🔗 {t.link.replace(/^https?:\/\//i, "")}
+                    </a>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-[var(--mut)]">
                     <span>{nomesResponsaveis(equipe, t, perfil.id)}</span>
                     {t.prazo && <span className={!feito && fmtPrazo(t.prazo).includes("atrasado") ? "text-red-600 dark:text-red-300" : ""}>Prazo: {fmtPrazo(t.prazo)}</span>}
@@ -181,4 +189,17 @@ export default function TrabalhosPage() {
       )}
     </div>
   );
+}
+
+// "" vira null; sem http(s) na frente ganha https://; inválido vira undefined
+function normalizarLink(bruto: string): string | null | undefined {
+  const v = bruto.trim();
+  if (!v) return null;
+  const comEsquema = /^https?:\/\//i.test(v) ? v : /^[a-z][a-z0-9+.-]*:/i.test(v) ? "" : `https://${v}`;
+  try {
+    const u = new URL(comEsquema);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
