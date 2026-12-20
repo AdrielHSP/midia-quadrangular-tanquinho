@@ -81,6 +81,7 @@ export type Trabalho = {
   id: string;
   titulo: string;
   descricao: string | null;
+  link: string | null;
   responsavel_id: string | null;
   responsaveis: string[] | null;
   prazo: string | null;
